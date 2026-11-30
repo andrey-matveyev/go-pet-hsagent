@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -140,8 +141,19 @@ func TestGrpc_TriggerBackup_OnAcPower(t *testing.T) {
 		t.Fatalf("TriggerBackup failed: %v", err)
 	}
 
-	if resp.ResultMessage != "Forced storage backup started via Telegram command." {
-		t.Errorf("Unexpected ResultMessage: %s", resp.ResultMessage)
+	// Ответ RPC теперь пустой — уведомление о старте уходит через event stream
+	if resp.ResultMessage != "" {
+		t.Errorf("Expected empty ResultMessage, got: %s", resp.ResultMessage)
+	}
+
+	// Должно прийти событие о начале бэкапа
+	event, ok := waitForEvent(srv)
+	if !ok {
+		t.Error("Expected 'backup started' event in eventChan")
+		return
+	}
+	if event.Type != "backup_status" || !strings.Contains(event.Message, "Backup started") {
+		t.Errorf("Expected 'backup started' event, got: type=%s message=%s", event.Type, event.Message)
 	}
 }
 

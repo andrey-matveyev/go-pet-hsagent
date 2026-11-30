@@ -126,9 +126,7 @@ func (s *server) TriggerBackup(ctx context.Context, in *pb.TriggerBackupRequest)
 	}
 
 	go s.runBackupRoutine()
-	return &pb.TriggerBackupResponse{
-		ResultMessage: "Forced storage backup started via Telegram command.",
-	}, nil
+	return &pb.TriggerBackupResponse{}, nil
 }
 
 // setXHCIBind привязывает/отвязывает xHCI PCI-устройство (включение/выключение питания USB-порта)

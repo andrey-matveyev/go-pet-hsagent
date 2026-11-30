@@ -461,7 +461,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 		if err != nil {
 			log.Printf("⚠️ TriggerBackup RPC error: %v", err)
 			text = "gRPC error while triggering backup."
-		} else {
+		} else if res.ResultMessage != "" {
 			text = withTimestamp(res.ResultMessage)
 		}
 
@@ -496,10 +496,12 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 			"/reboot — Reboot the server (requires confirmation)\n"
 	}
 
-	replyMsg := tgbotapi.NewMessage(ChatID, text)
-	replyMsg.ParseMode = "Markdown"
-	if _, err := bot.Send(replyMsg); err != nil {
-		log.Printf("⚠️ Failed to send Telegram response: %v", err)
+	if text != "" {
+		replyMsg := tgbotapi.NewMessage(ChatID, text)
+		replyMsg.ParseMode = "Markdown"
+		if _, err := bot.Send(replyMsg); err != nil {
+			log.Printf("⚠️ Failed to send Telegram response: %v", err)
+		}
 	}
 }
 
