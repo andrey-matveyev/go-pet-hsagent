@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -87,25 +88,31 @@ func (s *server) monitorBatteryLoop(ctx context.Context) {
 
 			// Оповещаем если заряд упал до 20% или 10%
 			if (cap == 20 || cap == 10) && s.lastCap != cap {
+				event := &pb.StreamEventsResponse{
+					Type:    "battery",
+					Message: fmt.Sprintf("Low battery: %d%% (%s)", cap, stat),
+				}
 				select {
-				case s.eventChan <- &pb.StreamEventsResponse{
-						Type:    "battery",
-						Message: fmt.Sprintf("Low battery: %d%% (%s)", cap, stat),
-				}:
+				case s.eventChan <- event:
 				case <-ctx.Done():
 					s.mu.Unlock()
 					return
+				default:
+					log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
 				}
 			}
 			// Оповещаем при смене статуса подключения зарядки
 			if stat != s.lastStat {
 				mode := strings.ToLower(stat)
 				msg := fmt.Sprintf("Battery - %s (%d%%)", mode, cap)
+				event := &pb.StreamEventsResponse{Type: "battery", Message: msg}
 				select {
-				case s.eventChan <- &pb.StreamEventsResponse{Type: "battery", Message: msg}:
+				case s.eventChan <- event:
 				case <-ctx.Done():
 					s.mu.Unlock()
 					return
+				default:
+					log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
 				}
 				s.lastStat = stat
 			}
@@ -133,27 +140,33 @@ func (s *server) monitorCpuLoop(ctx context.Context) {
 			s.mu.Lock()
 			if temp > s.cfg.Limits.CpuMaxTemperature {
 				if !s.cpuAlerted {
+					event := &pb.StreamEventsResponse{
+						Type:    "cpu",
+						Message: fmt.Sprintf("CPU overheating! Temperature: %.1f°C (Threshold: %.1f°C)", temp, s.cfg.Limits.CpuMaxTemperature),
+					}
 					select {
-					case s.eventChan <- &pb.StreamEventsResponse{
-							Type:    "cpu",
-							Message: fmt.Sprintf("CPU overheating! Temperature: %.1f°C (Threshold: %.1f°C)", temp, s.cfg.Limits.CpuMaxTemperature),
-					}:
+					case s.eventChan <- event:
 					case <-ctx.Done():
 						s.mu.Unlock()
 						return
+					default:
+						log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
 					}
 					s.cpuAlerted = true
 				}
 			} else {
 				if s.cpuAlerted && temp < s.cfg.Limits.CpuMaxTemperature-5.0 {
+					event := &pb.StreamEventsResponse{
+						Type:    "cpu",
+						Message: fmt.Sprintf("CPU temperature normal: %.1f°C", temp),
+					}
 					select {
-					case s.eventChan <- &pb.StreamEventsResponse{
-							Type:    "cpu",
-							Message: fmt.Sprintf("CPU temperature normal: %.1f°C", temp),
-					}:
+					case s.eventChan <- event:
 					case <-ctx.Done():
 						s.mu.Unlock()
 						return
+					default:
+						log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
 					}
 					s.cpuAlerted = false
 				}
@@ -177,14 +190,17 @@ func (s *server) monitorRebootLoop(ctx context.Context) {
 		required := needsReboot()
 		s.mu.Lock()
 		if required && !s.rebootAlerted {
+			event := &pb.StreamEventsResponse{
+				Type:    "reboot_required",
+				Message: "Server reboot required after system update.",
+			}
 			select {
-			case s.eventChan <- &pb.StreamEventsResponse{
-					Type:    "reboot_required",
-					Message: "Server reboot required after system update.",
-			}:
+			case s.eventChan <- event:
 			case <-ctx.Done():
 				s.mu.Unlock()
 				return
+			default:
+				log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
 			}
 			s.rebootAlerted = true
 		} else if !required && s.rebootAlerted {
@@ -227,27 +243,33 @@ func (s *server) monitorDisksLoop(ctx context.Context) {
 				isAlerted := s.diskAlerted[name]
 				if disk.FreePct < s.cfg.Limits.DiskMinFreePercent {
 					if !isAlerted {
+						event := &pb.StreamEventsResponse{
+							Type:    "disk",
+							Message: fmt.Sprintf("Low disk space on [%s] (%s): %.1f%% free", name, path, disk.FreePct),
+						}
 						select {
-						case s.eventChan <- &pb.StreamEventsResponse{
-								Type:    "disk",
-								Message: fmt.Sprintf("Low disk space on [%s] (%s): %.1f%% free", name, path, disk.FreePct),
-						}:
+						case s.eventChan <- event:
 						case <-ctx.Done():
 							s.mu.Unlock()
 							return
+						default:
+							log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
 						}
 						s.diskAlerted[name] = true
 					}
 				} else {
 					if isAlerted && disk.FreePct > s.cfg.Limits.DiskMinFreePercent+5.0 {
+						event := &pb.StreamEventsResponse{
+							Type:    "disk",
+							Message: fmt.Sprintf("Disk space [%s] restored: %.1f%% free", name, disk.FreePct),
+						}
 						select {
-						case s.eventChan <- &pb.StreamEventsResponse{
-								Type:    "disk",
-								Message: fmt.Sprintf("Disk space [%s] restored: %.1f%% free", name, disk.FreePct),
-						}:
+						case s.eventChan <- event:
 						case <-ctx.Done():
 							s.mu.Unlock()
 							return
+						default:
+							log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
 						}
 						s.diskAlerted[name] = false
 					}
