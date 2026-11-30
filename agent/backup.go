@@ -39,6 +39,8 @@ func (s *server) runBackupRoutine() {
 	s.isRunning = true
 	s.mu.Unlock()
 
+	s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Backup started. Synchronizing storage to external drive..."}
+
 	defer func() {
 		s.mu.Lock()
 		s.isRunning = false
