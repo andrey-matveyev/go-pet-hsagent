@@ -11,14 +11,29 @@ import (
 	pb "go-pet-hsagent/proto/hsagent/v1"
 )
 
-func (s *server) startSchedulerLoop() {
+func (s *server) startSchedulerLoop(ctx context.Context) {
 	for {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
+
 		now := time.Now()
 		if strings.EqualFold(now.Weekday().String(), s.cfg.Backup.ScheduleWeekday) && now.Format("15:04") == s.cfg.Backup.ScheduleTime {
 			s.runBackupRoutine()
-			time.Sleep(2 * time.Minute)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(2 * time.Minute):
+			}
+		} else {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(30 * time.Second):
+			}
 		}
-		time.Sleep(30 * time.Second)
 	}
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strconv"
@@ -69,7 +70,7 @@ func (s *server) getDiskStat(path string) (*DiskStat, error) {
 	}, nil
 }
 
-func (s *server) monitorBatteryLoop() {
+func (s *server) monitorBatteryLoop(ctx context.Context) {
 	for {
 		interval := time.Duration(s.cfg.Monitoring.Battery) * time.Minute
 		if interval <= 0 {
@@ -86,27 +87,41 @@ func (s *server) monitorBatteryLoop() {
 
 			// Оповещаем если заряд упал до 20% или 10%
 			if (cap == 20 || cap == 10) && s.lastCap != cap {
-				s.eventChan <- &pb.StreamEventsResponse{
-					Type:    "battery",
-					Message: fmt.Sprintf("Low battery: %d%% (%s)", cap, stat),
+				select {
+				case s.eventChan <- &pb.StreamEventsResponse{
+						Type:    "battery",
+						Message: fmt.Sprintf("Low battery: %d%% (%s)", cap, stat),
+				}:
+				case <-ctx.Done():
+					s.mu.Unlock()
+					return
 				}
 			}
 			// Оповещаем при смене статуса подключения зарядки
 			if stat != s.lastStat {
 				mode := strings.ToLower(stat)
 				msg := fmt.Sprintf("Battery - %s (%d%%)", mode, cap)
-				s.eventChan <- &pb.StreamEventsResponse{Type: "battery", Message: msg}
+				select {
+				case s.eventChan <- &pb.StreamEventsResponse{Type: "battery", Message: msg}:
+				case <-ctx.Done():
+					s.mu.Unlock()
+					return
+				}
 				s.lastStat = stat
 			}
 
 			s.lastCap = cap
 			s.mu.Unlock()
 		}
-		time.Sleep(interval)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
 	}
 }
 
-func (s *server) monitorCpuLoop() {
+func (s *server) monitorCpuLoop(ctx context.Context) {
 	for {
 		interval := time.Duration(s.cfg.Monitoring.Cpu) * time.Minute
 		if interval <= 0 {
@@ -118,28 +133,42 @@ func (s *server) monitorCpuLoop() {
 			s.mu.Lock()
 			if temp > s.cfg.Limits.CpuMaxTemperature {
 				if !s.cpuAlerted {
-					s.eventChan <- &pb.StreamEventsResponse{
-						Type:    "cpu",
-						Message: fmt.Sprintf("CPU overheating! Temperature: %.1f°C (Threshold: %.1f°C)", temp, s.cfg.Limits.CpuMaxTemperature),
+					select {
+					case s.eventChan <- &pb.StreamEventsResponse{
+							Type:    "cpu",
+							Message: fmt.Sprintf("CPU overheating! Temperature: %.1f°C (Threshold: %.1f°C)", temp, s.cfg.Limits.CpuMaxTemperature),
+					}:
+					case <-ctx.Done():
+						s.mu.Unlock()
+						return
 					}
 					s.cpuAlerted = true
 				}
 			} else {
 				if s.cpuAlerted && temp < s.cfg.Limits.CpuMaxTemperature-5.0 {
-					s.eventChan <- &pb.StreamEventsResponse{
-						Type:    "cpu",
-						Message: fmt.Sprintf("CPU temperature normal: %.1f°C", temp),
+					select {
+					case s.eventChan <- &pb.StreamEventsResponse{
+							Type:    "cpu",
+							Message: fmt.Sprintf("CPU temperature normal: %.1f°C", temp),
+					}:
+					case <-ctx.Done():
+						s.mu.Unlock()
+						return
 					}
 					s.cpuAlerted = false
 				}
 			}
 			s.mu.Unlock()
 		}
-		time.Sleep(interval)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
 	}
 }
 
-func (s *server) monitorRebootLoop() {
+func (s *server) monitorRebootLoop(ctx context.Context) {
 	for {
 		interval := time.Duration(s.cfg.Monitoring.NeedReboot) * time.Minute
 		if interval == 0 {
@@ -148,16 +177,25 @@ func (s *server) monitorRebootLoop() {
 		required := needsReboot()
 		s.mu.Lock()
 		if required && !s.rebootAlerted {
-			s.eventChan <- &pb.StreamEventsResponse{
-				Type:    "reboot_required",
-				Message: "Server reboot required after system update.",
+			select {
+			case s.eventChan <- &pb.StreamEventsResponse{
+					Type:    "reboot_required",
+					Message: "Server reboot required after system update.",
+			}:
+			case <-ctx.Done():
+				s.mu.Unlock()
+				return
 			}
 			s.rebootAlerted = true
 		} else if !required && s.rebootAlerted {
 			s.rebootAlerted = false
 		}
 		s.mu.Unlock()
-		time.Sleep(interval)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
 	}
 }
 
@@ -166,7 +204,7 @@ func needsReboot() bool {
 	return err == nil
 }
 
-func (s *server) monitorDisksLoop() {
+func (s *server) monitorDisksLoop(ctx context.Context) {
 	if s.diskAlerted == nil {
 		s.diskAlerted = make(map[string]bool)
 	}
@@ -189,17 +227,27 @@ func (s *server) monitorDisksLoop() {
 				isAlerted := s.diskAlerted[name]
 				if disk.FreePct < s.cfg.Limits.DiskMinFreePercent {
 					if !isAlerted {
-						s.eventChan <- &pb.StreamEventsResponse{
-							Type:    "disk",
-							Message: fmt.Sprintf("Low disk space on [%s] (%s): %.1f%% free", name, path, disk.FreePct),
+						select {
+						case s.eventChan <- &pb.StreamEventsResponse{
+								Type:    "disk",
+								Message: fmt.Sprintf("Low disk space on [%s] (%s): %.1f%% free", name, path, disk.FreePct),
+						}:
+						case <-ctx.Done():
+							s.mu.Unlock()
+							return
 						}
 						s.diskAlerted[name] = true
 					}
 				} else {
 					if isAlerted && disk.FreePct > s.cfg.Limits.DiskMinFreePercent+5.0 {
-						s.eventChan <- &pb.StreamEventsResponse{
-							Type:    "disk",
-							Message: fmt.Sprintf("Disk space [%s] restored: %.1f%% free", name, disk.FreePct),
+						select {
+						case s.eventChan <- &pb.StreamEventsResponse{
+								Type:    "disk",
+								Message: fmt.Sprintf("Disk space [%s] restored: %.1f%% free", name, disk.FreePct),
+						}:
+						case <-ctx.Done():
+							s.mu.Unlock()
+							return
 						}
 						s.diskAlerted[name] = false
 					}
@@ -207,6 +255,10 @@ func (s *server) monitorDisksLoop() {
 				s.mu.Unlock()
 			}
 		}
-		time.Sleep(interval)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
 	}
 }
