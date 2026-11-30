@@ -151,6 +151,46 @@ func TestBackup_RsyncError(t *testing.T) {
 	}
 }
 
+// Тест: при запуске бэкапа в eventChan должны прийти сообщения и о старте, и о финише
+func TestBackup_SendStartAndFinishEvents(t *testing.T) {
+	mock := NewMockSystemRunner()
+	mock.files["/sys/class/power_supply/BAT0/capacity"] = "100\n"
+	mock.files["/sys/class/power_supply/BAT0/status"] = "Charging\n"
+
+	// blkid находит диск
+	mock.cmdResponses["blkid -c"] = "/dev/sdb1"
+	mock.cmdResponses["mkdir -p"] = ""
+	mock.cmdResponses["findmnt -M"] = "" // Не смонтирован, будет выполнен mount
+	mock.cmdResponses["mount /dev/sdb1"] = ""
+	mock.cmdResponses["findmnt -n"] = "/dev/sdb1"
+	// rsync выполняется успешно
+	mock.cmdResponses["rsync -aHAX"] = ""
+	mock.cmdResponses["umount -l"] = ""
+	mock.cmdResponses["udisksctl power-off"] = ""
+
+	srv := setupTestServer(mock)
+
+	srv.runBackupRoutine()
+
+	// Ждём событие о начале бэкапа
+	startEvent, ok := waitForEvent(srv)
+	if !ok {
+		t.Fatal("Expected 'backup started' event in eventChan")
+	}
+	if startEvent.Type != "backup_status" || !strings.Contains(startEvent.Message, "Backup started") {
+		t.Errorf("Expected 'backup started' event, got: type=%s message=%s", startEvent.Type, startEvent.Message)
+	}
+
+	// Ждём событие о Successful завершении бэкапа
+	finishEvent, ok := waitForEvent(srv)
+	if !ok {
+		t.Fatal("Expected 'backup completed successfully' event in eventChan")
+	}
+	if finishEvent.Type != "backup_status" || !strings.Contains(finishEvent.Message, "Backup completed successfully") {
+		t.Errorf("Expected 'backup completed successfully' event, got: type=%s message=%s", finishEvent.Type, finishEvent.Message)
+	}
+}
+
 // rsyncError реализует error для симуляции ошибки rsync
 type rsyncError struct{}
 
