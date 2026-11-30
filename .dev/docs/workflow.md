@@ -13,6 +13,9 @@ This document defines the mandatory workflow for the AI assistant when performin
 - **Console tasks**: Ask questions directly in the console.
 - **GitHub issues**: Post a comment on the corresponding GitHub issue.
 
+### 1.3 Language Convention
+Internal reasoning and thinking are done in English to minimize token usage. Final reports to the user are written in Russian.
+
 ## 2. Development Workflow
 
 ### 2.1 Branching Strategy
@@ -36,12 +39,9 @@ Follow the **Conventional Commits** specification:
 - `refactor: <description>` — Code changes that neither fix a bug nor add a feature.
 
 ### 2.4 Execution Rules
-- **Strict Adherence**: Do not perform actions that are not explicitly requested. 
-  - *Example*: If asked to "check if tests work", report the status (Pass/Fail/Errors) but **do not** attempt to fix them unless explicitly told to "fix tests".
-- **Tests**:
-  - **Ignore** tests unless they are explicitly mentioned in the task.
-  - **Do not run or check tests** until the primary task is fully completed.
-  - **Test Fixes**: If tests need to be fixed (after the main task is done/approved), perform the fixes in the **same branch** but as a **separate commit** (using the `test:` prefix).
+- **Strict Adherence**: Do not perform actions not explicitly requested.
+- **Tests**: Do not run or check tests until the primary task is completed and approved. If tests need fixing, do it in the same branch as a separate `test:` commit after approval.
+- **Push/PR**: Do not push or create a Pull Request until all changes are reviewed and approved locally. Commit locally, but defer `git push` and PR creation to the final step.
 
 ## 3. Completion & Submission
 
@@ -61,11 +61,7 @@ Use the token directly in the push command. This bypasses the local credential m
   git push https://x-access-token:$TOKEN@github.com/<owner>/<repo>.git <branch_name>
 ```
 
-#### 3.1.3 What to Avoid (Common Pitfalls)
-- Do NOT use standard git push: If your origin is configured with an old or expired token, it will fail.
-- Do NOT use git remote set-url with a JWT: A JWT (JSON Web Token) is only for authenticating API requests. It cannot be used for Git transport
-  (push/pull). You must use the Installation Access Token obtained from the API.
-- Do NOT use username/password: The GitHub App authentication requires the specific x-access-token prefix in the URL.
+Do not use standard `git push`, `git remote set-url` with a JWT, or username/password. Use only the Installation Access Token with the `x-access-token` prefix.
 
 ### 3.2 Create a Pull Request (via API)
 To create a PR using the same $TOKEN, use curl:
@@ -106,48 +102,4 @@ Use the provided token script (generates JWT → gets installation ID → gets a
 - The GitHub App must have `Contents: Read`, `Issues: Write`, `Metadata: Read` permissions
 - `OWNER` and `REPO` are hardcoded in `.dev/tmp/get_github_token.py` (update if repo moves)
 - Labels must exist in the repo (create via UI first or they'll be ignored)
-- Body supports full GitHub Flavored Markdown
-
-#### 3.3.3 Create Sub-Issues (Link to Parent Epic)
-Sub-issues API is in beta. Two approaches:
-
-**Approach A: REST API (one-by-one, requires preview header)**
-```bash
-  # Link existing issue #42 as sub-issue of epic #40
-  curl -X POST \
-    -H "Authorization: Bearer $TOKEN" \
-    -H "Accept: application/vnd.github+json" \
-    -H "X-GitHub-Api-Version: 2022-11-28" \
-    https://api.github.com/repos/<owner>/<repo>/issues/40/sub_issues \
-    -d '{"sub_issue_id": 42}'
-```
-
-**Approach B: GraphQL (batch, if available)**
-```bash
-  # First get node IDs via REST
-  PARENT_ID=$(curl -s -H "Authorization: Bearer $TOKEN" https://api.github.com/repos/<owner>/<repo>/issues/40 | jq -r .node_id)
-  SUB_ID=$(curl -s -H "Authorization: Bearer $TOKEN" https://api.github.com/repos/<owner>/<repo>/issues/42 | jq -r .node_id)
-  
-  # Then use GraphQL mutation (name may vary by API version)
-  curl -X POST \
-    -H "Authorization: Bearer $TOKEN" \
-    -H "Accept: application/vnd.github+json" \
-    https://api.github.com/graphql \
-    -d '{"query":"mutation($parentId: ID!, $subIssueIds: [ID!]!) { addSubIssues(input: {parentId: $parentId, subIssueIds: $subIssueIds}) { parentIssue { id } } }","variables":{"parentId":"'$PARENT_ID'","subIssueIds":["'$SUB_ID'"]}}'
-```
-
-**Known limitations (as of 2024):**
-- GitHub App may lack permission for sub-issues API (403 "Resource not accessible by integration")
-- `addSubIssues` mutation may not exist in current GraphQL schema
-- **Workaround:** Create issues with `Parent Epic: #N` in body, link manually in GitHub UI
-
-#### 3.3.4 Example: Batch Create Issues from Script
-See `.dev/tmp/create_subissues.py` for a complete Python example that:
-1. Generates JWT from GitHub App private key
-2. Gets installation access token
-3. Creates multiple issues via REST API
-4. Attempts to link as sub-issues via GraphQL
-
-```bash
-  python3 .dev/tmp/create_subissues.py
-```
+- Body supports full GitHub Flavored Markdown.
