@@ -91,7 +91,10 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 	}, nil
 }
 
-// StreamEvents стримит события мониторинга в подключённый gRPC-поток
+// StreamEvents стримит события мониторинга в подключённый gRPC-поток.
+// Примечание: реализована поддержка одного клиента (single-client).
+// Все подключенные боты читают из одной общей eventChan.
+// При отключении бота старые события остаются в буфере до закрытия канала.
 func (s *server) StreamEvents(in *pb.StreamEventsRequest, stream pb.MonitorService_StreamEventsServer) error {
 	log.Println("🤖 Бот подключился к gRPC стриму событий")
 	for event := range s.eventChan {
@@ -106,9 +109,17 @@ func (s *server) StreamEvents(in *pb.StreamEventsRequest, stream pb.MonitorServi
 // TestSystems отправляет тестовое событие в стрим (команда /test)
 func (s *server) TestSystems(ctx context.Context, in *pb.TestSystemsRequest) (*pb.TestSystemsResponse, error) {
 	log.Println("🔍 Запущен тест систем...")
-	s.eventChan <- &pb.StreamEventsResponse{
+	event := &pb.StreamEventsResponse{
 		Type:    "test",
 		Message: "Test notification: gRPC event stream is working correctly!",
+	}
+	select {
+	case s.eventChan <- event:
+	case <-ctx.Done():
+		log.Printf("⚠️ Событие %q (%q) необработано: контекст отменён", event.Type, event.Message)
+		return &pb.TestSystemsResponse{ResultMessage: "context cancelled"}, ctx.Err()
+	default:
+		log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
 	}
 	return &pb.TestSystemsResponse{
 		ResultMessage: "Test event successfully sent to stream.",
