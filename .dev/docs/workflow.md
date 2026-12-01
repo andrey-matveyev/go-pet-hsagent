@@ -65,13 +65,20 @@ Do not use standard `git push`, `git remote set-url` with a JWT, or username/pas
 
 ### 3.2 Create a Pull Request (via API)
 To create a PR using the same $TOKEN, use curl:
+
+**Важно:** Если в теле JSON есть обратные кавычки (backticks `` ` ``) или другие спецсимволы bash, не экранируйте их вручную — это сломает команду. Используйте heredoc с quoted delimiter (`<<'EOF'`), который отключает подстановку и не требует временных файлов:
+
 ```bash
   curl -X POST \
     -H "Authorization: Bearer $TOKEN" \
     -H "Accept: application/vnd.github+json" \
     https://api.github.com/repos/<owner>/<repo>/pulls \
-    -d '{"title":"PR Title","head":"<head_branch>","base":"<base_branch>","body":"Description"}'
+    --data-binary @- <<'EOF'
+{"title":"PR Title","head":"<head_branch>","base":"<base_branch>","body":"Description с `backticks` и «кавычками»"}
+EOF
 ```
+
+Если удобнее — можно записать JSON во временный файл и передать через `-d @/tmp/file.json`, но это лишний шаг.
 
 #### 3.2.1 Pull Request Rules
 - **Never** commit directly to the main branch.
@@ -95,7 +102,9 @@ Use the provided token script (generates JWT → gets installation ID → gets a
     -H "Authorization: Bearer $TOKEN" \
     -H "Accept: application/vnd.github+json" \
     https://api.github.com/repos/<owner>/<repo>/issues \
-    -d '{"title":"Issue Title","body":"Markdown body with **bold**, code `snippets`, and lists.","labels":["label1","label2"]}'
+    --data-binary @- <<'EOF'
+{"title":"Issue Title","body":"Markdown body with **bold**, code `snippets`, and lists.","labels":["label1","label2"]}
+EOF
 ```
 
 **Important notes:**
