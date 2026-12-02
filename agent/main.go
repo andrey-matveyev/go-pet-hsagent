@@ -37,6 +37,10 @@ func main() {
 		log.Fatalf("❌ Критическая ошибка: не удалось прочитать config.toml: %v", err)
 	}
 
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("❌ Критическая ошибка валидации конфига: %v", err)
+	}
+
 	lis, err := net.Listen("tcp", cfg.Listener.ListenAddress)
 	if err != nil {
 		log.Fatalf("failed to listen: %v", err)
