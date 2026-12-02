@@ -219,10 +219,6 @@ func needsReboot() bool {
 }
 
 func (s *server) monitorDisksLoop(ctx context.Context) {
-	if s.diskAlerted == nil {
-		s.diskAlerted = make(map[string]bool)
-	}
-
 	for {
 		interval := time.Duration(s.cfg.Monitoring.Disk) * time.Minute
 		if interval <= 0 {
