@@ -7,7 +7,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	pb "go-pet-hsagent/proto/hsagent/v1"
@@ -47,8 +46,7 @@ type DiskStat struct {
 }
 
 func (s *server) getDiskStat(path string) (*DiskStat, error) {
-	var stat syscall.Statfs_t
-	err := syscall.Statfs(path, &stat)
+	stat, err := s.sysRunner.Statfs(path)
 	if err != nil {
 		return nil, err
 	}

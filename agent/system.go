@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -15,6 +16,7 @@ import (
 type SystemRunner interface {
 	ReadFile(filename string) ([]byte, error)
 	RunCmdWithContext(ctx context.Context, name string, arg ...string) (string, error)
+	Statfs(path string) (*syscall.Statfs_t, error)
 }
 
 // DefaultSystemRunner дефолтная реализация SystemRunner через os/exec и os.ReadFile
@@ -28,6 +30,12 @@ func (d *DefaultSystemRunner) RunCmdWithContext(ctx context.Context, name string
 	cmd := exec.CommandContext(ctx, name, arg...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
+}
+
+func (d *DefaultSystemRunner) Statfs(path string) (*syscall.Statfs_t, error) {
+	var stat syscall.Statfs_t
+	err := syscall.Statfs(path, &stat)
+	return &stat, err
 }
 
 // getBaseDevice aliases extractBaseDevice for backward compatibility with backup.go
