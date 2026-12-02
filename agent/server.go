@@ -97,13 +97,21 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 // При отключении бота старые события остаются в буфере до закрытия канала.
 func (s *server) StreamEvents(in *pb.StreamEventsRequest, stream pb.MonitorService_StreamEventsServer) error {
 	log.Println("🤖 Бот подключился к gRPC стриму событий")
-	for event := range s.eventChan {
-		if err := stream.Send(event); err != nil {
-			log.Printf("❌ Ошибка отправки события боту: %v", err)
-			return err
+	for {
+		select {
+		case <-stream.Context().Done():
+			log.Println("🔌 Клиент отключился от stрима событий, завершаем горутину")
+			return nil
+		case event, ok := <-s.eventChan:
+			if !ok {
+				return nil
+			}
+			if err := stream.Send(event); err != nil {
+				log.Printf("❌ Ошибка отправки события боту: %v", err)
+				return err
+			}
 		}
 	}
-	return nil
 }
 
 // TestSystems отправляет тестовое событие в стрим (команда /test)
