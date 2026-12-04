@@ -17,7 +17,7 @@ var (
 )
 
 func InitGRPCClient() (pb.MonitorServiceClient, *grpc.ClientConn, error) {
-	conn, err := grpc.Dial(agentAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(agentAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to dial agent: %w", err)
 	}
