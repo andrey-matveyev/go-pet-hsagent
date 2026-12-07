@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -96,18 +96,18 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 // Все подключенные боты читают из одной общей eventChan.
 // При отключении бота старые события остаются в буфере до закрытия канала.
 func (s *server) StreamEvents(in *pb.StreamEventsRequest, stream pb.MonitorService_StreamEventsServer) error {
-	log.Println("🤖 Бот подключился к gRPC стриму событий")
+	slog.Info("bot connected to gRPC event stream", "trace_id", traceIDFromCtx(stream.Context()))
 	for {
 		select {
 		case <-stream.Context().Done():
-			log.Println("🔌 Клиент отключился от stрима событий, завершаем горутину")
+			slog.Info("client disconnected from event stream, ending goroutine", "trace_id", traceIDFromCtx(stream.Context()))
 			return nil
 		case event, ok := <-s.eventChan:
 			if !ok {
 				return nil
 			}
 			if err := stream.Send(event); err != nil {
-				log.Printf("❌ Ошибка отправки события боту: %v", err)
+				slog.Error("failed to send event to bot", "trace_id", traceIDFromCtx(stream.Context()), "error", err)
 				return err
 			}
 		}
@@ -116,7 +116,7 @@ func (s *server) StreamEvents(in *pb.StreamEventsRequest, stream pb.MonitorServi
 
 // TestSystems отправляет тестовое событие в стрим (команда /test)
 func (s *server) TestSystems(ctx context.Context, in *pb.TestSystemsRequest) (*pb.TestSystemsResponse, error) {
-	log.Println("🔍 Запущен тест систем...")
+	slog.Info("running system test", "trace_id", traceIDFromCtx(ctx))
 	event := &pb.StreamEventsResponse{
 		Type:    "test",
 		Message: "Test notification: gRPC event stream is working correctly!",
@@ -124,10 +124,10 @@ func (s *server) TestSystems(ctx context.Context, in *pb.TestSystemsRequest) (*p
 	select {
 	case s.eventChan <- event:
 	case <-ctx.Done():
-		log.Printf("⚠️ Событие %q (%q) необработано: контекст отменён", event.Type, event.Message)
+		slog.Warn("event unhandled: context cancelled", "trace_id", traceIDFromCtx(ctx), "type", event.Type, "message", event.Message)
 		return &pb.TestSystemsResponse{ResultMessage: "context cancelled"}, ctx.Err()
 	default:
-		log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
+		slog.Warn("event unhandled: no active reader or channel full", "trace_id", traceIDFromCtx(ctx), "type", event.Type, "message", event.Message)
 	}
 	return &pb.TestSystemsResponse{
 		ResultMessage: "Test event successfully sent to stream.",
@@ -136,11 +136,11 @@ func (s *server) TestSystems(ctx context.Context, in *pb.TestSystemsRequest) (*p
 
 // TriggerBackup запускает бэкап по команде из Telegram (команда /backup)
 func (s *server) TriggerBackup(ctx context.Context, in *pb.TriggerBackupRequest) (*pb.TriggerBackupResponse, error) {
-	log.Println("🚀 Команда на принудительный запуск бэкапа из Telegram")
+	slog.Info("trigger backup command received from Telegram", "trace_id", traceIDFromCtx(ctx))
 
 	if cap, stat, err := s.getBatteryInfo(); err == nil && stat == "Discharging" {
 		msg := fmt.Sprintf("Backup cancelled: server running on battery (%d%%, Discharging). Backup only runs on AC power.", cap)
-		log.Println(msg)
+		slog.Info(msg, "trace_id", traceIDFromCtx(ctx))
 		return &pb.TriggerBackupResponse{ResultMessage: msg}, nil
 	}
 
@@ -164,7 +164,7 @@ func (s *server) setXHCIBind(pciAddr string, bind bool, ctx context.Context) (st
 
 // Reboot инициирует перезагрузку сервера (команда /reboot)
 func (s *server) Reboot(ctx context.Context, in *pb.RebootRequest) (*pb.RebootResponse, error) {
-	log.Println("🔄 Команда на перезагрузку сервера из Telegram")
+	slog.Info("reboot command received from Telegram", "trace_id", traceIDFromCtx(ctx))
 
 	s.mu.Lock()
 	if s.isRunning {
@@ -178,9 +178,9 @@ func (s *server) Reboot(ctx context.Context, in *pb.RebootRequest) (*pb.RebootRe
 	go func() {
 		out, err := s.sysRunner.RunCmdWithContext(context.Background(), "/sbin/shutdown", "-r", "now", "Reboot requested via Telegram Bot")
 		if err != nil {
-			log.Printf("❌ Ошибка перезагрузки: %v, output: %s", err, out)
+			slog.Error("reboot error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
 		} else {
-			log.Printf("✅ Перезагрузка запущена: %s", out)
+			slog.Info("reboot started", "trace_id", traceIDFromCtx(ctx), "output", out)
 		}
 	}()
 	return &pb.RebootResponse{

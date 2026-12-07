@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -16,7 +16,11 @@ import (
 	"github.com/BurntSushi/toml"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/keepalive"
+	"google.golang.org/grpc/metadata"
 )
+
+// slogLevel allows changing the log level at runtime via the --debug flag.
+var slogLevel = new(slog.LevelVar)
 
 var (
 	version   = "unknown" // Переопределяется через -ldflags
@@ -25,29 +29,56 @@ var (
 )
 
 func main() {
+	debug := false
+	for _, arg := range os.Args[1:] {
+		if arg == "--debug" || arg == "-d" {
+			debug = true
+		}
+	}
+
 	// Поддержка аргумента --version / -v
 	if len(os.Args) > 1 && (os.Args[1] == "--version" || os.Args[1] == "-v") {
 		fmt.Printf("hsagent version: %s (commit: %s, built at: %s)\n", version, gitCommit, buildDate)
 		os.Exit(0)
 	}
 
+	// Initialize structured JSON logger (slog)
+	handler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+		Level: slogLevel,
+		AddSource: true,
+	})
+	if debug {
+		slogLevel.Set(slog.LevelDebug)
+	} else {
+		slogLevel.Set(slog.LevelInfo)
+	}
+	slog.SetDefault(slog.New(handler))
+
 	var cfg config
 	// Ищем config.toml в текущей рабочей папке, откуда запускают бинарник
 	if _, err := toml.DecodeFile("config.toml", &cfg); err != nil {
-		log.Fatalf("❌ Критическая ошибка: не удалось прочитать config.toml: %v", err)
+		slog.Error("failed to read config.toml", "error", err)
+		os.Exit(1)
 	}
 
 	if err := cfg.Validate(); err != nil {
-		log.Fatalf("❌ Критическая ошибка валидации конфига: %v", err)
+		slog.Error("config validation failed", "error", err)
+		os.Exit(1)
 	}
 
 	lis, err := net.Listen("tcp", cfg.Listener.ListenAddress)
 	if err != nil {
-		log.Fatalf("failed to listen: %v", err)
+		slog.Error("failed to listen", "address", cfg.Listener.ListenAddress, "error", err)
+		os.Exit(1)
 	}
 	kaep := keepalive.EnforcementPolicy{MinTime: 5 * time.Second, PermitWithoutStream: true}
 	kasp := keepalive.ServerParameters{Time: 30 * time.Second, Timeout: 5 * time.Second}
-	s := grpc.NewServer(grpc.KeepaliveEnforcementPolicy(kaep), grpc.KeepaliveParams(kasp))
+	s := grpc.NewServer(
+		grpc.KeepaliveEnforcementPolicy(kaep),
+		grpc.KeepaliveParams(kasp),
+		grpc.ChainUnaryInterceptor(traceIDUnaryInterceptor),
+		grpc.ChainStreamInterceptor(traceIDStreamInterceptor),
+	)
 	srv := &server{
 		cfg:         &cfg,
 		eventChan:   make(chan *pb.StreamEventsResponse, 20),
@@ -60,9 +91,9 @@ func main() {
 	defer cancel()
 
 	if _, err := srv.setXHCIBind(srv.cfg.Backup.TargetXhciPCI, false, gCtx); err != nil {
-		log.Printf("⚠️ Не удалось отключить USB порт бэкапа (PCI %s): %v", srv.cfg.Backup.TargetXhciPCI, err)
+		slog.Warn("failed to unbind USB backup port", "pci", srv.cfg.Backup.TargetXhciPCI, "error", err)
 	} else {
-		log.Printf("✅ USB порт бэкапа (PCI %s) отключён. Останется выключенным до повторного включения.", srv.cfg.Backup.TargetXhciPCI)
+		slog.Info("USB backup port unbound", "pci", srv.cfg.Backup.TargetXhciPCI)
 	}
 
 	// Контекст с уведомлением о сигналах ОС для graceful shutdown (SIGTERM / SIGINT)
@@ -100,19 +131,19 @@ func main() {
 
 	// Запуск gRPC сервера в отдельной горутине, чтобы не блокировать основной поток
 	go func() {
-		log.Printf("🚀 Системный gRPC Агент успешно запущен на %s", cfg.Listener.ListenAddress)
+		slog.Info("gRPC agent started", "address", cfg.Listener.ListenAddress)
 		if err := s.Serve(lis); err != nil {
-			log.Printf("gRPC сервер остановлен: %v", err)
+			slog.Error("gRPC server stopped", "error", err)
 		}
 	}()
 
 	// Блокируем основной поток до получения сигнала завершения
 	<-shutdownCtx.Done()
-	log.Printf("🛑 Получен сигнал завершения, начинается graceful shutdown...")
+	slog.Info("shutdown signal received, starting graceful shutdown")
 
 	// 1. Остановка приёма новых gRPC соединений (в обработке остаются уже принятые запросы)
 	s.GracefulStop()
-	log.Println("✅ gRPC сервер остановлен (GracefulStop)")
+	slog.Info("gRPC server stopped (GracefulStop)")
 
 	// 2. Ожидание завершения выполняющегося бэкапа (с таймаутом, чтобы не зависать надолго)
 	backupShutdownTimeout := 30 * time.Second
@@ -128,19 +159,69 @@ func main() {
 	}
 	srv.mu.Lock()
 	if srv.isRunning {
-		log.Printf("⚠️ Бэкап всё ещё выполняется после таймаута %v, продолжаем завершение", backupShutdownTimeout)
+		slog.Warn("backup still running after timeout, proceeding with shutdown", "timeout", backupShutdownTimeout)
 	} else {
-		log.Println("✅ Бэкап завершён (или не был запущен)")
+		slog.Info("backup completed (or was not running)")
 	}
 	srv.mu.Unlock()
 
 	// 3. Ожидаем завершения всех циклов мониторинга, чтобы никто не пытался писать в eventChan
 	wg.Wait()
-	log.Println("✅ Все циклы мониторинга остановлены")
+	slog.Info("all monitoring loops stopped")
 
 	// 4. Закрываем eventChan, чтобы разблокировать StreamEvents-горутины (бот)
 	close(srv.eventChan)
-	log.Println("✅ eventChan закрыт")
+	slog.Info("eventChan closed")
 
-	log.Println("✅ Graceful shutdown завершён")
+	slog.Info("graceful shutdown completed")
+}
+
+// traceIDCtxKey is a context key for trace_id propagation.
+type traceIDCtxKey struct{}
+
+// traceIDUnaryInterceptor is a gRPC unary interceptor that extracts or generates a trace_id
+// and propagates it through the context for structured logging.
+func traceIDUnaryInterceptor(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
+	traceID := extractOrGenerateTraceID(ctx)
+	ctx = context.WithValue(ctx, traceIDCtxKey{}, traceID)
+	return handler(ctx, req)
+}
+
+// traceIDStreamInterceptor is a gRPC stream interceptor that extracts or generates a trace_id
+// and propagates it through the context for structured logging.
+func traceIDStreamInterceptor(srv interface{}, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
+	wrapped := grpcServerStream{ServerStream: ss}
+	wrapped.ctx = context.WithValue(ss.Context(), traceIDCtxKey{}, extractOrGenerateTraceID(ss.Context()))
+	return handler(srv, wrapped)
+}
+
+// grpcServerStream wraps grpc.ServerStream to override the Context method.
+type grpcServerStream struct {
+	grpc.ServerStream
+	ctx context.Context
+}
+
+func (s grpcServerStream) Context() context.Context { return s.ctx }
+
+// extractOrGenerateTraceID extracts trace_id from gRPC metadata or generates a new one.
+func extractOrGenerateTraceID(ctx context.Context) string {
+	if md, ok := metadata.FromIncomingContext(ctx); ok {
+		if ids := md.Get("trace_id"); len(ids) > 0 && ids[0] != "" {
+			return ids[0]
+		}
+	}
+	return generateTraceID()
+}
+
+// generateTraceID generates a simple trace ID.
+func generateTraceID() string {
+	return fmt.Sprintf("trace-%d", time.Now().UnixNano())
+}
+
+// traceIDFromCtx returns the trace_id stored in the context, or an empty string.
+func traceIDFromCtx(ctx context.Context) string {
+	if v, ok := ctx.Value(traceIDCtxKey{}).(string); ok {
+		return v
+	}
+	return ""
 }

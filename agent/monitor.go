@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -96,7 +96,7 @@ func (s *server) monitorBatteryLoop(ctx context.Context) {
 					s.mu.Unlock()
 					return
 				default:
-					log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
+					slog.Warn("event unhandled: no active reader or channel full", "type", event.Type, "message", event.Message)
 				}
 			}
 			// Оповещаем при смене статуса подключения зарядки
@@ -110,7 +110,7 @@ func (s *server) monitorBatteryLoop(ctx context.Context) {
 					s.mu.Unlock()
 					return
 				default:
-					log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
+					slog.Warn("event unhandled: no active reader or channel full", "type", event.Type, "message", event.Message)
 				}
 				s.lastStat = stat
 			}
@@ -148,7 +148,7 @@ func (s *server) monitorCpuLoop(ctx context.Context) {
 						s.mu.Unlock()
 						return
 					default:
-						log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
+						slog.Warn("event unhandled: no active reader or channel full", "type", event.Type, "message", event.Message)
 					}
 					s.cpuAlerted = true
 				}
@@ -164,7 +164,7 @@ func (s *server) monitorCpuLoop(ctx context.Context) {
 						s.mu.Unlock()
 						return
 					default:
-						log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
+						slog.Warn("event unhandled: no active reader or channel full", "type", event.Type, "message", event.Message)
 					}
 					s.cpuAlerted = false
 				}
@@ -198,7 +198,7 @@ func (s *server) monitorRebootLoop(ctx context.Context) {
 				s.mu.Unlock()
 				return
 			default:
-				log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
+				slog.Warn("event unhandled: no active reader or channel full", "type", event.Type, "message", event.Message)
 			}
 			s.rebootAlerted = true
 		} else if !required && s.rebootAlerted {
@@ -247,7 +247,7 @@ func (s *server) monitorDisksLoop(ctx context.Context) {
 							s.mu.Unlock()
 							return
 						default:
-							log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
+							slog.Warn("event unhandled: no active reader or channel full", "type", event.Type, "message", event.Message)
 						}
 						s.diskAlerted[name] = true
 					}
@@ -263,7 +263,7 @@ func (s *server) monitorDisksLoop(ctx context.Context) {
 							s.mu.Unlock()
 							return
 						default:
-							log.Printf("⚠️ Событие %q (%q) необработано: нет активного читателя или канал полон", event.Type, event.Message)
+							slog.Warn("event unhandled: no active reader or channel full", "type", event.Type, "message", event.Message)
 						}
 						s.diskAlerted[name] = false
 					}
