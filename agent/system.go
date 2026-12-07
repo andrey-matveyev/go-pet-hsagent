@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"os/exec"
 	"strconv"
@@ -239,7 +239,7 @@ func extractBaseDevice(device string) string {
 func getServerModel() string {
 	data, err := os.ReadFile("/sys/class/dmi/id/product_name")
 	if err != nil {
-		log.Printf("⚠️ Не удалось прочитать модель сервера из DMI: %v", err)
+		slog.Warn("failed to read server model from DMI", "error", err)
 		return ""
 	}
 	return strings.TrimSpace(string(data))
