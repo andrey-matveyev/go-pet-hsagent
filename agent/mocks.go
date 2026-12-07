@@ -94,7 +94,6 @@ func setupTestServer(mock *MockSystemRunner) *server {
 	return &server{
 		cfg:           cfg,
 		eventChan:     make(chan *pb.StreamEventsResponse, 100),
-		diskAlerted:   make(map[string]bool),
 		sysRunner:     mock,
 		cpuReader:     &system.LinuxCPUStatReader{},
 		memReader:     &system.LinuxMemInfoReader{},

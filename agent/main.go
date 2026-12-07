@@ -84,7 +84,6 @@ func main() {
 	srv := &server{
 		cfg:           &cfg,
 		eventChan:     make(chan *pb.StreamEventsResponse, 20),
-		diskAlerted:   make(map[string]bool),
 		sysRunner:     &DefaultSystemRunner{}, // Передаем дефолтную реализацию
 		cpuReader:     &system.LinuxCPUStatReader{},
 		memReader:     &system.LinuxMemInfoReader{},
@@ -110,26 +109,21 @@ func main() {
 	// Группа ожидания для корректного завершения всех фоновых циклов мониторинга
 	var wg sync.WaitGroup
 
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		srv.monitorBatteryLoop(shutdownCtx)
-	}()
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		srv.monitorCpuLoop(shutdownCtx)
-	}()
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		srv.monitorDisksLoop(shutdownCtx)
-	}()
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		srv.monitorRebootLoop(shutdownCtx)
-	}()
+	monitorTasks := []MonitorTask{
+		&BatteryTask{s: srv},
+		&CPUTask{s: srv},
+		&DiskTask{s: srv, diskAlerted: make(map[string]bool)},
+		&RebootTask{s: srv},
+	}
+
+	for _, task := range monitorTasks {
+		task := task
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			runMonitorLoop(shutdownCtx, srv, task)
+		}()
+	}
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
