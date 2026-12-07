@@ -7,6 +7,8 @@ import (
 	"syscall"
 	"time"
 
+	"go-pet-hsagent/internal/system"
+
 	pb "go-pet-hsagent/proto/hsagent/v1"
 )
 
@@ -90,10 +92,15 @@ func setupTestServer(mock *MockSystemRunner) *server {
 	cfg.Backup.ScheduleTime = "03:00"
 
 	return &server{
-		cfg:         cfg,
-		eventChan:   make(chan *pb.StreamEventsResponse, 100),
-		diskAlerted: make(map[string]bool),
-		sysRunner:   mock,
+		cfg:           cfg,
+		eventChan:     make(chan *pb.StreamEventsResponse, 100),
+		diskAlerted:   make(map[string]bool),
+		sysRunner:     mock,
+		cpuReader:     &system.LinuxCPUStatReader{},
+		memReader:     &system.LinuxMemInfoReader{},
+		uptimeReader:  &system.LinuxUptimeReader{},
+		diskDetector:  &system.LinuxDiskTypeDetector{},
+		dmiReader:     &system.LinuxDMIReader{},
 	}
 }
 

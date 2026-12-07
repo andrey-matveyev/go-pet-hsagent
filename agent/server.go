@@ -8,21 +8,28 @@ import (
 	"sync"
 	"time"
 
+	"go-pet-hsagent/internal/system"
+
 	pb "go-pet-hsagent/proto/hsagent/v1"
 )
 
 type server struct {
 	pb.UnimplementedMonitorServiceServer
-	cfg          *config
-	eventChan    chan *pb.StreamEventsResponse
-	mu           sync.Mutex
-	lastCap      int
-	lastStat     string
-	cpuAlerted   bool
-	diskAlerted  map[string]bool
+	cfg           *config
+	eventChan     chan *pb.StreamEventsResponse
+	mu            sync.Mutex
+	lastCap       int
+	lastStat      string
+	cpuAlerted    bool
+	diskAlerted   map[string]bool
 	rebootAlerted bool
-	isRunning    bool
-	sysRunner    SystemRunner
+	isRunning     bool
+	sysRunner     SystemRunner
+	cpuReader     system.CPUStatReader
+	memReader     system.MemInfoReader
+	uptimeReader  system.UptimeReader
+	diskDetector  system.DiskTypeDetector
+	dmiReader     system.DMIReader
 }
 
 // GetSystemStatus возвращает текущий статус системы (батарея, CPU, диск, память, аптайм и т.д.)
@@ -35,7 +42,7 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 	disks := []*pb.DiskUsage{}
 	if sysDisk != nil {
 		disks = append(disks, &pb.DiskUsage{
-			Name:     getDiskType("/"),
+			Name:     s.diskDetector.DetectDiskType("/"),
 			UsedGb:   sysDisk.UsedGB,
 			TotalGb:  sysDisk.TotalGB,
 			UsagePct: sysDisk.UsagePct,
@@ -43,15 +50,15 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 	}
 	if storageDisk != nil {
 		disks = append(disks, &pb.DiskUsage{
-			Name:     getDiskType(s.cfg.Backup.SourceDirectory),
+			Name:     s.diskDetector.DetectDiskType(s.cfg.Backup.SourceDirectory),
 			UsedGb:   storageDisk.UsedGB,
 			TotalGb:  storageDisk.TotalGB,
 			UsagePct: storageDisk.UsagePct,
 		})
 	}
 
-	uptime, _ := s.getUptime()
-	cpuUsages, _ := s.getCPUUsage()
+	uptime, _ := s.uptimeReader.ReadUptime()
+	cpuUsages, _ := s.cpuReader.ReadCPUUsage()
 
 	cpuUsagePb := make([]*pb.CPUUsage, 0, len(cpuUsages))
 	for _, cu := range cpuUsages {
@@ -61,7 +68,7 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 		})
 	}
 
-	memInfo, _ := s.getMemoryInfo()
+	memInfo, _ := s.memReader.ReadMemInfo()
 	var ramPb, swapPb *pb.MemoryInfo
 	if memInfo != nil {
 		ramPb = &pb.MemoryInfo{
@@ -86,7 +93,7 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 		Swap:            swapPb,
 		CpuUsage:        cpuUsagePb,
 		Uptime:          uptime,
-		ServerModel:     getServerModel(),
+		ServerModel:     s.dmiReader.ReadServerModel(),
 		RebootRequired:  needsReboot(),
 	}, nil
 }
