@@ -18,11 +18,6 @@ type server struct {
 	cfg           *config
 	eventChan     chan *pb.StreamEventsResponse
 	mu            sync.Mutex
-	lastCap       int
-	lastStat      string
-	cpuAlerted    bool
-	diskAlerted   map[string]bool
-	rebootAlerted bool
 	isRunning     bool
 	sysRunner     SystemRunner
 	cpuReader     system.CPUStatReader
