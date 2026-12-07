@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"go-pet-hsagent/internal/system"
+
 	pb "go-pet-hsagent/proto/hsagent/v1"
 
 	"github.com/BurntSushi/toml"
@@ -80,10 +82,15 @@ func main() {
 		grpc.ChainStreamInterceptor(traceIDStreamInterceptor),
 	)
 	srv := &server{
-		cfg:         &cfg,
-		eventChan:   make(chan *pb.StreamEventsResponse, 20),
-		diskAlerted: make(map[string]bool),
-		sysRunner:   &DefaultSystemRunner{}, // Передаем дефолтную реализацию
+		cfg:           &cfg,
+		eventChan:     make(chan *pb.StreamEventsResponse, 20),
+		diskAlerted:   make(map[string]bool),
+		sysRunner:     &DefaultSystemRunner{}, // Передаем дефолтную реализацию
+		cpuReader:     &system.LinuxCPUStatReader{},
+		memReader:     &system.LinuxMemInfoReader{},
+		uptimeReader:  &system.LinuxUptimeReader{},
+		diskDetector:  &system.LinuxDiskTypeDetector{},
+		dmiReader:     &system.LinuxDMIReader{},
 	}
 	pb.RegisterMonitorServiceServer(s, srv)
 
