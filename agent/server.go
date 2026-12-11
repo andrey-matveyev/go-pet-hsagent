@@ -178,7 +178,7 @@ func (s *server) Reboot(ctx context.Context, in *pb.RebootRequest) (*pb.RebootRe
 	s.mu.Unlock()
 
 	go func() {
-		out, err := s.sysRunner.RunCmdWithContext(context.Background(), "/sbin/shutdown", "-r", "now", "Reboot requested via Telegram Bot")
+		out, err := s.sysRunner.RunCmdWithContext(ctx, "/sbin/shutdown", "-r", "now", "Reboot requested via Telegram Bot")
 		if err != nil {
 			slog.Error("reboot error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
 		} else {
