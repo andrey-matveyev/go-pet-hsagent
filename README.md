@@ -6,9 +6,9 @@ Home server monitoring system with a Telegram bot. The agent collects system met
 
 Below are examples of how interacting with the bot looks in Telegram. Emojis are not used in messages — only text, numbers, and timestamps.
 
-**Command /status**
+Command **/status**
 ```
-HP ProBook 4740s Server Status::
+HP ProBook 4740s Server Status:
 • Uptime: 3h / 47m
 • Battery: 100% (Full)
 • Reboot required: NO
@@ -28,7 +28,7 @@ Disk Usage:
 2026-12-11T21:29:23Z
 ```
 
-**Command /test**
+Command **/test**
 ```
 Test notification: gRPC event stream is working correctly!
 2026-12-11T21:52:35Z
@@ -38,7 +38,7 @@ Test event successfully sent to stream.
 2026-12-11T21:52:35Z
 ```
 
-**Command /backup**
+Command **/backup**
 ```
 Backup started. Synchronizing storage to external drive...
 2026-12-11T21:53:49Z
@@ -48,7 +48,7 @@ Backup completed successfully. External drive powered off.
 2026-12-11T21:56:16Z
 ```
 
-**Command /reboot** (requires confirmation)
+Command **/reboot** (requires confirmation)
 ```
 AAre you sure you want to reboot the server?
 2026-12-10T07:15:20Z
