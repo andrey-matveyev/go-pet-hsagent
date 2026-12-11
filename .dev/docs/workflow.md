@@ -100,6 +100,7 @@ All GitHub API interactions (read/create issues, create/update PRs, add comments
 - **Always check tool signatures first.** Before calling any `mcp__github__*` tool, run `await api("mcp__github")` or `await api({ query: "<action>", namespace: "mcp__github" })` to see the exact required parameters.
 - **If an MCP call fails with a validation error, fix the call parameters — do NOT fall back to `curl`.** Using `curl` for GitHub API is strictly prohibited. Retry with corrected arguments.
 - **Read-only operations first.** When working with an issue, read it via `mcp__github__issue_read` before making changes, to confirm the current state and avoid acting on outdated information.
+- **Do NOT pre-read files before codemode.** If you plan to pass a file's content to `mcp__github__push_files` from within a codemode script, do NOT read the file separately in the terminal first. Let `tools.read()` inside the codemode script read it directly. Pre-reading duplicates the same work and is unnecessary.
 
 ### 3.3 Pull Request Rules
 - **Never** commit directly to the `main` branch.
