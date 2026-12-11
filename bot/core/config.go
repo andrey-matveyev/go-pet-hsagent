@@ -13,7 +13,7 @@ import (
 type BotConfig struct {
 	TgBotToken string `envconfig:"TG_TOKEN" required:"true"`
 	ChatID     int64  `envconfig:"TG_CHAT_ID" required:"true"`
-	AgentAddr  string `envconfig:"AGENT_ADDR" default:"host.docker.internal:50051"`
+	AgentAddr  string `envconfig:"AGENT_ADDR" default:"127.0.0.1:50051"`
 }
 
 // LoadConfig reads configuration from environment variables using envconfig.
