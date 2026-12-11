@@ -93,6 +93,11 @@ All GitHub API interactions (read/create issues, create/update PRs, add comments
 | Update a PR | `mcp__github__update_pull_request` |
 | Comment on a PR | `mcp__github__add_reply_to_pull_request_comment` |
 
+**⚠️ Important rules for MCP tool usage:**
+- **Always check tool signatures first.** Before calling any `mcp__github__*` tool, run `await api("mcp__github")` or `await api({ query: "<action>", namespace: "mcp__github" })` to see the exact required parameters.
+- **If an MCP call fails with a validation error, fix the call parameters — do NOT fall back to `curl`.** Using `curl` for GitHub API is strictly prohibited. Retry with corrected arguments.
+- **Read-only operations first.** When working with an issue, read it via `mcp__github__issue_read` before making changes, to confirm the current state and avoid acting on outdated information.
+
 ### 3.3 Pull Request Rules
 - **Never** commit directly to the `main` branch.
 - **Never** merge branches yourself.
