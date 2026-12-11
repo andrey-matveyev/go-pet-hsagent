@@ -3,26 +3,28 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
+
+	"go-pet-hsagent/internal/system"
 
 	pb "go-pet-hsagent/proto/hsagent/v1"
 )
 
 type server struct {
 	pb.UnimplementedMonitorServiceServer
-	cfg          *config
-	eventChan    chan *pb.StreamEventsResponse
-	mu           sync.Mutex
-	lastCap      int
-	lastStat     string
-	cpuAlerted   bool
-	diskAlerted  map[string]bool
-	rebootAlerted bool
-	isRunning    bool
-	sysRunner    SystemRunner
+	cfg           *config
+	eventChan     chan *pb.StreamEventsResponse
+	mu            sync.Mutex
+	isRunning     bool
+	sysRunner     SystemRunner
+	cpuReader     system.CPUStatReader
+	memReader     system.MemInfoReader
+	uptimeReader  system.UptimeReader
+	diskDetector  system.DiskTypeDetector
+	dmiReader     system.DMIReader
 }
 
 // GetSystemStatus возвращает текущий статус системы (батарея, CPU, диск, память, аптайм и т.д.)
@@ -35,7 +37,7 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 	disks := []*pb.DiskUsage{}
 	if sysDisk != nil {
 		disks = append(disks, &pb.DiskUsage{
-			Name:     getDiskType("/"),
+			Name:     s.diskDetector.DetectDiskType("/"),
 			UsedGb:   sysDisk.UsedGB,
 			TotalGb:  sysDisk.TotalGB,
 			UsagePct: sysDisk.UsagePct,
@@ -43,15 +45,15 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 	}
 	if storageDisk != nil {
 		disks = append(disks, &pb.DiskUsage{
-			Name:     getDiskType(s.cfg.Backup.SourceDirectory),
+			Name:     s.diskDetector.DetectDiskType(s.cfg.Backup.SourceDirectory),
 			UsedGb:   storageDisk.UsedGB,
 			TotalGb:  storageDisk.TotalGB,
 			UsagePct: storageDisk.UsagePct,
 		})
 	}
 
-	uptime, _ := s.getUptime()
-	cpuUsages, _ := s.getCPUUsage()
+	uptime, _ := s.uptimeReader.ReadUptime()
+	cpuUsages, _ := s.cpuReader.ReadCPUUsage()
 
 	cpuUsagePb := make([]*pb.CPUUsage, 0, len(cpuUsages))
 	for _, cu := range cpuUsages {
@@ -61,7 +63,7 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 		})
 	}
 
-	memInfo, _ := s.getMemoryInfo()
+	memInfo, _ := s.memReader.ReadMemInfo()
 	var ramPb, swapPb *pb.MemoryInfo
 	if memInfo != nil {
 		ramPb = &pb.MemoryInfo{
@@ -86,29 +88,48 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 		Swap:            swapPb,
 		CpuUsage:        cpuUsagePb,
 		Uptime:          uptime,
-		ServerModel:     getServerModel(),
+		ServerModel:     s.dmiReader.ReadServerModel(),
 		RebootRequired:  needsReboot(),
 	}, nil
 }
 
-// StreamEvents стримит события мониторинга в подключённый gRPC-поток
+// StreamEvents стримит события мониторинга в подключённый gRPC-поток.
+// Примечание: реализована поддержка одного клиента (single-client).
+// Все подключенные боты читают из одной общей eventChan.
+// При отключении бота старые события остаются в буфере до закрытия канала.
 func (s *server) StreamEvents(in *pb.StreamEventsRequest, stream pb.MonitorService_StreamEventsServer) error {
-	log.Println("🤖 Бот подключился к gRPC стриму событий")
-	for event := range s.eventChan {
-		if err := stream.Send(event); err != nil {
-			log.Printf("❌ Ошибка отправки события боту: %v", err)
-			return err
+	slog.Info("bot connected to gRPC event stream", "trace_id", traceIDFromCtx(stream.Context()))
+	for {
+		select {
+		case <-stream.Context().Done():
+			slog.Info("client disconnected from event stream, ending goroutine", "trace_id", traceIDFromCtx(stream.Context()))
+			return nil
+		case event, ok := <-s.eventChan:
+			if !ok {
+				return nil
+			}
+			if err := stream.Send(event); err != nil {
+				slog.Error("failed to send event to bot", "trace_id", traceIDFromCtx(stream.Context()), "error", err)
+				return err
+			}
 		}
 	}
-	return nil
 }
 
 // TestSystems отправляет тестовое событие в стрим (команда /test)
 func (s *server) TestSystems(ctx context.Context, in *pb.TestSystemsRequest) (*pb.TestSystemsResponse, error) {
-	log.Println("🔍 Запущен тест систем...")
-	s.eventChan <- &pb.StreamEventsResponse{
+	slog.Info("running system test", "trace_id", traceIDFromCtx(ctx))
+	event := &pb.StreamEventsResponse{
 		Type:    "test",
 		Message: "Test notification: gRPC event stream is working correctly!",
+	}
+	select {
+	case s.eventChan <- event:
+	case <-ctx.Done():
+		slog.Warn("event unhandled: context cancelled", "trace_id", traceIDFromCtx(ctx), "type", event.Type, "message", event.Message)
+		return &pb.TestSystemsResponse{ResultMessage: "context cancelled"}, ctx.Err()
+	default:
+		slog.Warn("event unhandled: no active reader or channel full", "trace_id", traceIDFromCtx(ctx), "type", event.Type, "message", event.Message)
 	}
 	return &pb.TestSystemsResponse{
 		ResultMessage: "Test event successfully sent to stream.",
@@ -117,11 +138,11 @@ func (s *server) TestSystems(ctx context.Context, in *pb.TestSystemsRequest) (*p
 
 // TriggerBackup запускает бэкап по команде из Telegram (команда /backup)
 func (s *server) TriggerBackup(ctx context.Context, in *pb.TriggerBackupRequest) (*pb.TriggerBackupResponse, error) {
-	log.Println("🚀 Команда на принудительный запуск бэкапа из Telegram")
+	slog.Info("trigger backup command received from Telegram", "trace_id", traceIDFromCtx(ctx))
 
 	if cap, stat, err := s.getBatteryInfo(); err == nil && stat == "Discharging" {
 		msg := fmt.Sprintf("Backup cancelled: server running on battery (%d%%, Discharging). Backup only runs on AC power.", cap)
-		log.Println(msg)
+		slog.Info(msg, "trace_id", traceIDFromCtx(ctx))
 		return &pb.TriggerBackupResponse{ResultMessage: msg}, nil
 	}
 
@@ -145,7 +166,7 @@ func (s *server) setXHCIBind(pciAddr string, bind bool, ctx context.Context) (st
 
 // Reboot инициирует перезагрузку сервера (команда /reboot)
 func (s *server) Reboot(ctx context.Context, in *pb.RebootRequest) (*pb.RebootResponse, error) {
-	log.Println("🔄 Команда на перезагрузку сервера из Telegram")
+	slog.Info("reboot command received from Telegram", "trace_id", traceIDFromCtx(ctx))
 
 	s.mu.Lock()
 	if s.isRunning {
@@ -159,9 +180,9 @@ func (s *server) Reboot(ctx context.Context, in *pb.RebootRequest) (*pb.RebootRe
 	go func() {
 		out, err := s.sysRunner.RunCmdWithContext(context.Background(), "/sbin/shutdown", "-r", "now", "Reboot requested via Telegram Bot")
 		if err != nil {
-			log.Printf("❌ Ошибка перезагрузки: %v, output: %s", err, out)
+			slog.Error("reboot error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
 		} else {
-			log.Printf("✅ Перезагрузка запущена: %s", out)
+			slog.Info("reboot started", "trace_id", traceIDFromCtx(ctx), "output", out)
 		}
 	}()
 	return &pb.RebootResponse{

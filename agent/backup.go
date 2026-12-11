@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"time"
@@ -11,21 +11,36 @@ import (
 	pb "go-pet-hsagent/proto/hsagent/v1"
 )
 
-func (s *server) startSchedulerLoop() {
+func (s *server) startSchedulerLoop(ctx context.Context) {
 	for {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+		}
+
 		now := time.Now()
 		if strings.EqualFold(now.Weekday().String(), s.cfg.Backup.ScheduleWeekday) && now.Format("15:04") == s.cfg.Backup.ScheduleTime {
 			s.runBackupRoutine()
-			time.Sleep(2 * time.Minute)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(2 * time.Minute):
+			}
+		} else {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(30 * time.Second):
+			}
 		}
-		time.Sleep(30 * time.Second)
 	}
 }
 
 func (s *server) runBackupRoutine() {
 	if cap, stat, err := s.getBatteryInfo(); err == nil && stat == "Discharging" {
 		msg := fmt.Sprintf("Backup cancelled: server running on battery (%d%%, Discharging). Backup only runs on AC power.", cap)
-		log.Println(msg)
+		slog.Info(msg)
 		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: msg}
 		return
 	}
@@ -59,7 +74,7 @@ func (s *server) runBackupRoutine() {
 		logBuilder.WriteString("Disk not detected. Restarting USB 3.0 power (xhci_hcd)...\n")
 
 		if _, err := s.setXHCIBind(s.cfg.Backup.TargetXhciPCI, false, globalCtx); err != nil {
-			log.Printf("⚠️ Не удалось отключить USB порт бэкапа (PCI %s): %v", s.cfg.Backup.TargetXhciPCI, err)
+			slog.Warn("failed to unbind USB backup port", "pci", s.cfg.Backup.TargetXhciPCI, "error", err)
 		}
 
 		select {
@@ -70,7 +85,7 @@ func (s *server) runBackupRoutine() {
 		}
 
 		if _, err := s.setXHCIBind(s.cfg.Backup.TargetXhciPCI, true, globalCtx); err != nil {
-			log.Printf("⚠️ Не удалось включить USB порт бэкапа (PCI %s): %v", s.cfg.Backup.TargetXhciPCI, err)
+			slog.Warn("failed to bind USB backup port", "pci", s.cfg.Backup.TargetXhciPCI, "error", err)
 		}
 
 		select {

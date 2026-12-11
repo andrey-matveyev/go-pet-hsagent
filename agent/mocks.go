@@ -4,25 +4,32 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"syscall"
 	"time"
+
+	"go-pet-hsagent/internal/system"
 
 	pb "go-pet-hsagent/proto/hsagent/v1"
 )
 
 // MockSystemRunner симулирует системные вызовы и чтение файлов
 type MockSystemRunner struct {
-	mu           sync.Mutex
-	files        map[string]string
-	cmdResponses map[string]string
-	cmdErrors    map[string]error
-	executedCmds []string
+	mu              sync.Mutex
+	files           map[string]string
+	cmdResponses    map[string]string
+	cmdErrors       map[string]error
+	executedCmds    []string
+	statfsResponses map[string]*syscall.Statfs_t
+	statfsErrors    map[string]error
 }
 
 func NewMockSystemRunner() *MockSystemRunner {
 	return &MockSystemRunner{
-		files:        make(map[string]string),
-		cmdResponses: make(map[string]string),
-		cmdErrors:    make(map[string]error),
+		files:           make(map[string]string),
+		cmdResponses:    make(map[string]string),
+		cmdErrors:       make(map[string]error),
+		statfsResponses: make(map[string]*syscall.Statfs_t),
+		statfsErrors:    make(map[string]error),
 	}
 }
 
@@ -52,6 +59,22 @@ func (m *MockSystemRunner) RunCmdWithContext(ctx context.Context, name string, a
 	return m.cmdResponses[cmdKey], nil
 }
 
+func (m *MockSystemRunner) Statfs(path string) (*syscall.Statfs_t, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err, ok := m.statfsErrors[path]; ok {
+		return m.statfsResponses[path], err
+	}
+	return m.statfsResponses[path], nil
+}
+
+func (m *MockSystemRunner) SetStatfsResponse(path string, stat *syscall.Statfs_t, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.statfsResponses[path] = stat
+	m.statfsErrors[path] = err
+}
+
 // setupTestServer создаёт сервер с тестовой конфигурацией и переданным моком.
 func setupTestServer(mock *MockSystemRunner) *server {
 	cfg := &config{}
@@ -69,10 +92,14 @@ func setupTestServer(mock *MockSystemRunner) *server {
 	cfg.Backup.ScheduleTime = "03:00"
 
 	return &server{
-		cfg:         cfg,
-		eventChan:   make(chan *pb.StreamEventsResponse, 100),
-		diskAlerted: make(map[string]bool),
-		sysRunner:   mock,
+		cfg:           cfg,
+		eventChan:     make(chan *pb.StreamEventsResponse, 100),
+		sysRunner:     mock,
+		cpuReader:     &system.LinuxCPUStatReader{},
+		memReader:     &system.LinuxMemInfoReader{},
+		uptimeReader:  &system.LinuxUptimeReader{},
+		diskDetector:  &system.LinuxDiskTypeDetector{},
+		dmiReader:     &system.LinuxDMIReader{},
 	}
 }
 

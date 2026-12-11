@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,18 +49,18 @@ func HandleCallbackQuery(ctx context.Context, client pb.MonitorServiceClient, bo
 	// Убираем "часики" с кнопки
 	callback := tgbotapi.NewCallback(cq.ID, "")
 	if _, err := bot.Send(callback); err != nil {
-		log.Printf("⚠️ Failed to answer callback query: %v", err)
+		slog.Warn("failed to answer callback query", "error", err)
 	}
 
 	switch cq.Data {
 	case "reboot_confirm":
 		_, err := client.Reboot(ctx, &pb.RebootRequest{})
 		if err != nil {
-			log.Printf("❌ gRPC Reboot error: %v", err)
+			slog.Error("gRPC reboot error", "error", err)
 			msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp(fmt.Sprintf("Error initiating reboot: %v", err)))
 			msg.ParseMode = "Markdown"
 			if _, sendErr := bot.Send(msg); sendErr != nil {
-				log.Printf("⚠️ Failed to send reboot error response: %v", sendErr)
+				slog.Warn("failed to send reboot error response", "error", sendErr)
 			}
 			return
 		}
@@ -68,18 +68,18 @@ func HandleCallbackQuery(ctx context.Context, client pb.MonitorServiceClient, bo
 		msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp("Server reboot initiated (in 1 minute)."))
 		msg.ParseMode = "Markdown"
 		if _, err := bot.Send(msg); err != nil {
-			log.Printf("⚠️ Failed to send reboot confirmation response: %v", err)
+			slog.Warn("failed to send reboot confirmation response", "error", err)
 		}
 
 	case "reboot_cancel":
 		msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp("Reboot cancelled."))
 		msg.ParseMode = "Markdown"
 		if _, err := bot.Send(msg); err != nil {
-			log.Printf("⚠️ Failed to send reboot cancellation response: %v", err)
+			slog.Warn("failed to send reboot cancellation response", "error", err)
 		}
 
 	default:
-		log.Printf("⚠️ Unknown callback data: %s", cq.Data)
+		slog.Warn("unknown callback data", "data", cq.Data)
 	}
 }
 
@@ -97,7 +97,7 @@ func StartAlarmStream(ctx context.Context, client pb.MonitorServiceClient, bot T
 	// 1.1. СООБЩЕНИЕ О ЗАГРУЗКЕ БОТА (первым делом, до обработки очереди)
 	if startupMsg != "" {
 		if err := sendTextMessage(bot, ChatID, startupMsg); err != nil {
-			log.Printf("⚠️ Failed to send startup message, queuing: %v", err)
+			slog.Warn("failed to send startup message, queuing", "error", err)
 			listQueue.Push(QueueItem{ChatID: ChatID, Text: startupMsg, ParseMode: "Markdown"})
 		}
 	}
@@ -138,7 +138,7 @@ func StartAlarmStream(ctx context.Context, client pb.MonitorServiceClient, bot T
 					}
 
 					if _, err := bot.Send(msg); err != nil {
-						log.Printf("⚠️ Failed to send Telegram message, retrying in 3s: %v", err)
+						slog.Warn("failed to send Telegram message, retrying in 3s", "error", err)
 						select {
 						case <-time.After(3 * time.Second):
 						case <-ctx.Done():
@@ -163,7 +163,7 @@ func StartAlarmStream(ctx context.Context, client pb.MonitorServiceClient, bot T
 			}
 
 			if err := processStream(ctx, client, inpChan); err != nil {
-				log.Printf("⚠️ Stream connection issue: %v. Reconnecting in 5s...", err)
+				slog.Warn("stream connection issue, reconnecting in 5s", "error", err)
 			}
 
 			select {
@@ -186,7 +186,7 @@ func StartAlarmStream(ctx context.Context, client pb.MonitorServiceClient, bot T
 			msg := shutdownMsg()
 			if msg != "" {
 				if err := sendTextMessage(bot, ChatID, msg); err != nil {
-					log.Printf("⚠️ Failed to send shutdown message, queuing: %v", err)
+					slog.Warn("failed to send shutdown message, queuing", "error", err)
 					listQueue.Push(QueueItem{ChatID: ChatID, Text: msg, ParseMode: "Markdown"})
 				}
 			}
@@ -210,7 +210,7 @@ func loadQueueFromFile(q queue.Queue[QueueItem]) {
 
 	data, err := os.ReadFile(queueFilePath)
 	if err != nil {
-		log.Printf("⚠️ Failed to read queue backup file: %v", err)
+		slog.Warn("failed to read queue backup file", "error", err)
 		handleCorruptedFile(queueFilePath, "read error")
 		return
 	}
@@ -228,16 +228,16 @@ func loadQueueFromFile(q queue.Queue[QueueItem]) {
 	})
 
 	if err != nil {
-		log.Printf("❌ CRITICAL: Failed to import/unmarshal queue backup file (corrupted data): %v", err)
+		slog.Error("failed to import queue backup file (corrupted data)", "error", err)
 		handleCorruptedFile(queueFilePath, "unmarshal error")
 		return
 	}
 
-	log.Printf("📦 Successfully restored %d pending messages from disk queue.", q.Len())
+	slog.Info("restored pending messages from disk queue", "count", q.Len())
 
 	// Удаляем успешно прочитанный файл
 	if err := os.Remove(queueFilePath); err != nil {
-		log.Printf("⚠️ Warning: Could not remove processed queue backup file: %v", err)
+		slog.Warn("could not remove processed queue backup file", "error", err)
 	}
 }
 
@@ -245,10 +245,10 @@ func loadQueueFromFile(q queue.Queue[QueueItem]) {
 func handleCorruptedFile(filePath string, reason string) {
 	corruptedPath := fmt.Sprintf("%s.corrupted_%d", filePath, time.Now().Unix())
 	if err := os.Rename(filePath, corruptedPath); err != nil {
-		log.Printf("❌ Failed to rename corrupted queue file from %s to %s: %v", filePath, corruptedPath, err)
+		slog.Error("failed to rename corrupted queue file", "from", filePath, "to", corruptedPath, "error", err)
 		return
 	}
-	log.Printf("⚠️ Corrupted queue backup file was renamed to '%s' (reason: %s) for analysis.", corruptedPath, reason)
+	slog.Warn("corrupted queue backup file renamed for analysis", "path", corruptedPath, "reason", reason)
 }
 
 func saveQueueToFile(q queue.Queue[QueueItem], pendingMsg *QueueItem) {
@@ -266,7 +266,7 @@ func saveQueueToFile(q queue.Queue[QueueItem], pendingMsg *QueueItem) {
 	})
 
 	if err != nil {
-		log.Printf("❌ Failed to export queue: %v", err)
+		slog.Error("failed to export queue", "error", err)
 		return
 	}
 
@@ -284,7 +284,7 @@ func saveQueueToFile(q queue.Queue[QueueItem], pendingMsg *QueueItem) {
 
 	finalData, err := json.MarshalIndent(remainingItems, "", "  ")
 	if err != nil {
-		log.Printf("❌ Failed to marshal remaining queue items: %v", err)
+		slog.Error("failed to marshal remaining queue items", "error", err)
 		return
 	}
 
@@ -295,7 +295,7 @@ func saveQueueToFile(q queue.Queue[QueueItem], pendingMsg *QueueItem) {
 
 	tmpPath := queueFilePath + ".tmp"
 	if err := os.WriteFile(tmpPath, finalData, 0644); err != nil {
-		log.Printf("❌ Failed to write queue to temp file: %v", err)
+		slog.Error("failed to write queue to temp file", "error", err)
 		return
 	}
 
@@ -303,20 +303,20 @@ func saveQueueToFile(q queue.Queue[QueueItem], pendingMsg *QueueItem) {
 		_ = os.WriteFile(queueFilePath, finalData, 0644)
 	}
 
-	log.Printf("💾 Saved %d unsent messages to disk (%s).", len(remainingItems), queueFilePath)
+	slog.Info("saved unsent messages to disk", "count", len(remainingItems), "path", queueFilePath)
 }
 
 func processStream(ctx context.Context, client pb.MonitorServiceClient, inpChan chan<- QueueItem) error {
 	streamCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	log.Println("🔄 Attempting to connect to gRPC alarm stream...")
+	slog.Info("attempting to connect to gRPC alarm stream")
 	stream, err := client.StreamEvents(streamCtx, &pb.StreamEventsRequest{})
 	if err != nil {
 		return fmt.Errorf("failed to open stream: %w", err)
 	}
 
-	log.Println("✅ Permanent gRPC notification stream established!")
+	slog.Info("permanent gRPC notification stream established")
 	for {
 		event, err := stream.Recv()
 		if err != nil {
@@ -339,29 +339,29 @@ func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, b
 		updates := realBot.GetUpdatesChan(u)
 		defer realBot.StopReceivingUpdates()
 
-		log.Println("🚀 Telegram bot update loop started listening...")
+		slog.Info("Telegram bot update loop started listening")
 
 		for {
 			select {
 			case <-ctx.Done():
-				log.Println("🛑 Stopping Telegram bot update loop...")
+				slog.Info("stopping Telegram bot update loop")
 				return
 
 			case update, ok := <-updates:
 				if !ok {
-					log.Println("⚠️ Telegram updates channel closed.")
+					slog.Warn("Telegram updates channel closed")
 					return
 				}
 
 				// Обработка нажатий инлайн-кнопок (CallbackQuery)
 				if update.CallbackQuery != nil {
 					if update.CallbackQuery.Message == nil {
-						log.Printf("⚠️ CallbackQuery without message: %s", update.CallbackQuery.Data)
+						slog.Warn("CallbackQuery without message", "data", update.CallbackQuery.Data)
 						continue
 					}
 					if update.CallbackQuery.Message.Chat.ID != ChatID {
-						log.Printf("⚠️ Unauthorized callback attempt from ChatID: %d, Data: %s",
-							update.CallbackQuery.Message.Chat.ID, update.CallbackQuery.Data)
+						slog.Warn("unauthorized callback attempt", "chatID", update.CallbackQuery.Message.Chat.ID, "data", update.CallbackQuery.Data)
+	
 						continue
 					}
 					HandleCallbackQuery(ctx, client, bot, update.CallbackQuery)
@@ -373,8 +373,8 @@ func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, b
 				}
 
 				if update.Message.Chat.ID != ChatID {
-					log.Printf("⚠️ Unauthorized access attempt from ChatID: %d, Text: %s",
-						update.Message.Chat.ID, update.Message.Text)
+					slog.Warn("unauthorized access attempt", "chatID", update.Message.Chat.ID, "text", update.Message.Text)
+	
 					continue
 				}
 
@@ -390,7 +390,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 		if msg.Chat != nil {
 			chatIDVal = msg.Chat.ID
 		}
-		log.Printf("⚠️ Unauthorized access attempt from ChatID: %d, Text: %s", chatIDVal, msg.Text)
+		slog.Warn("unauthorized access attempt", "chatID", chatIDVal, "text", msg.Text)
 		return
 	}
 	reqCtx, cancel := context.WithTimeout(parentCtx, 5*time.Second)
@@ -402,7 +402,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 	case "status":
 		res, err := client.GetSystemStatus(reqCtx, &pb.GetSystemStatusRequest{})
 		if err != nil {
-			log.Printf("⚠️ GetSystemStatus RPC error: %v", err)
+			slog.Warn("GetSystemStatus RPC error", "error", err)
 			text = "Failed to fetch data from Agent. Please check if the agent binary is running."
 		} else {
 			var uptimeLine string
@@ -451,7 +451,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 	case "test":
 		res, err := client.TestSystems(reqCtx, &pb.TestSystemsRequest{})
 		if err != nil {
-			log.Printf("⚠️ TestSystems RPC error: %v", err)
+			slog.Warn("TestSystems RPC error", "error", err)
 			text = "gRPC error while invoking self-test."
 		} else {
 			text = withTimestamp(res.ResultMessage)
@@ -459,7 +459,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 	case "backup":
 		res, err := client.TriggerBackup(reqCtx, &pb.TriggerBackupRequest{})
 		if err != nil {
-			log.Printf("⚠️ TriggerBackup RPC error: %v", err)
+			slog.Warn("TriggerBackup RPC error", "error", err)
 			text = "gRPC error while triggering backup."
 		} else if res.ResultMessage != "" {
 			text = withTimestamp(res.ResultMessage)
@@ -476,7 +476,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 		rebootMsg.ReplyMarkup = keyboard
 		rebootMsg.ParseMode = "Markdown"
 		if _, err := bot.Send(rebootMsg); err != nil {
-			log.Printf("⚠️ Failed to send reboot confirmation: %v", err)
+			slog.Warn("failed to send reboot confirmation", "error", err)
 		}
 		return
 
@@ -500,7 +500,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 		replyMsg := tgbotapi.NewMessage(ChatID, text)
 		replyMsg.ParseMode = "Markdown"
 		if _, err := bot.Send(replyMsg); err != nil {
-			log.Printf("⚠️ Failed to send Telegram response: %v", err)
+			slog.Warn("failed to send Telegram response", "error", err)
 		}
 	}
 }

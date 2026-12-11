@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -19,6 +20,16 @@ func TestGrpc_GetSystemStatus(t *testing.T) {
 	mock.files["/sys/class/power_supply/BAT0/capacity"] = "80\n"
 	mock.files["/sys/class/power_supply/BAT0/status"] = "Charging\n"
 	mock.files["/sys/class/thermal/thermal_zone0/temp"] = "60000\n"
+	mock.SetStatfsResponse("/", &syscall.Statfs_t{
+		Blocks: 1000000,
+		Bavail: 300000,
+		Bsize:  4096,
+	}, nil)
+	mock.SetStatfsResponse("/tmp/source", &syscall.Statfs_t{
+		Blocks: 500000,
+		Bavail: 200000,
+		Bsize:  4096,
+	}, nil)
 
 	srv := setupTestServer(mock)
 

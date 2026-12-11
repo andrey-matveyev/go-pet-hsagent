@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"syscall"
 	"testing"
 
 	pb "go-pet-hsagent/proto/hsagent/v1"
@@ -13,8 +14,15 @@ func TestDiskMonitoring_LowDiskSpace(t *testing.T) {
 	mock := NewMockSystemRunner()
 	srv := setupTestServer(mock)
 
-	// Устанавливаем очень высокий порог, чтобы гарантированно сработал алерт на любом реальном диске
+	// Устанавливаем очень высокий порог, чтобы гарантированно сработал алерт
 	srv.cfg.Limits.DiskMinFreePercent = 99.9
+
+	// Мок возвращает диск с crítically низким свободным местом (0.1% free)
+	mock.SetStatfsResponse("/tmp", &syscall.Statfs_t{
+		Blocks: 1000,
+		Bavail: 1,
+		Bsize:  4096,
+	}, nil)
 
 	disk, err := srv.getDiskStat("/tmp")
 	if err != nil {
@@ -43,7 +51,14 @@ func TestDiskMonitoring_DiskRestored(t *testing.T) {
 	mock := NewMockSystemRunner()
 	srv := setupTestServer(mock)
 
-	// Порог по умолчанию 10%, на реальном диске свободного места должно быть больше
+	// Порог по умолчанию 10%
+	// Мок возвращает диск с большим количеством свободного места (50% free)
+	mock.SetStatfsResponse("/tmp", &syscall.Statfs_t{
+		Blocks: 1000,
+		Bavail: 500,
+		Bsize:  4096,
+	}, nil)
+
 	disk, err := srv.getDiskStat("/tmp")
 	if err != nil {
 		t.Fatalf("getDiskStat(/tmp) failed: %v", err)
@@ -70,6 +85,13 @@ func TestDiskMonitoring_DiskRestored(t *testing.T) {
 func TestDiskMonitoring_GetDiskStat(t *testing.T) {
 	mock := NewMockSystemRunner()
 	srv := setupTestServer(mock)
+
+	// Мок возвращает реалистичные значения для корневого диска
+	mock.SetStatfsResponse("/", &syscall.Statfs_t{
+		Blocks: 1000000,
+		Bavail: 300000,
+		Bsize:  4096,
+	}, nil)
 
 	disk, err := srv.getDiskStat("/")
 	if err != nil {

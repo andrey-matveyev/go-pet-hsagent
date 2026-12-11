@@ -1,15 +1,242 @@
 package main
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	pb "go-pet-hsagent/proto/hsagent/v1"
 )
+
+// MonitorTask defines a single monitoring check that is run periodically
+// by the generic runMonitorLoop scheduler.
+type MonitorTask interface {
+	// Name returns a unique identifier for the task (used as event type).
+	Name() string
+	// Interval returns how often Check should be invoked.
+	Interval() time.Duration
+	// Check performs one monitoring check. Returns alerted=true when an event
+	// should be sent (only on state transitions), along with the message.
+	Check(ctx context.Context) (alerted bool, message string, err error)
+	// Hysteresis returns the recovery hysteresis threshold (0 for edge-triggered tasks).
+	Hysteresis() float64
+}
+
+// runMonitorLoop is a generic scheduler that runs a MonitorTask on its interval,
+// handles the alert state machine, and sends events to the event channel.
+func runMonitorLoop(ctx context.Context, s *server, task MonitorTask) {
+	interval := task.Interval()
+	if interval <= 0 {
+		interval = time.Minute
+	}
+
+	for {
+		alerted, message, err := task.Check(ctx)
+		if err != nil {
+			slog.Warn("monitor check failed", "task", task.Name(), "error", err)
+		}
+
+		if alerted {
+			event := &pb.StreamEventsResponse{
+				Type:    task.Name(),
+				Message: message,
+			}
+			select {
+			case s.eventChan <- event:
+			case <-ctx.Done():
+				return
+			default:
+				slog.Warn("event unhandled: no active reader or channel full", "type", event.Type, "message", event.Message)
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interval):
+		}
+	}
+}
+
+// --- Battery Task ---
+
+type BatteryTask struct {
+	s        *server
+	lastCap  int
+	lastStat string
+}
+
+func (t *BatteryTask) Name() string { return "battery" }
+
+func (t *BatteryTask) Interval() time.Duration {
+	interval := time.Duration(t.s.cfg.Monitoring.Battery) * time.Minute
+	if interval <= 0 {
+		interval = 5 * time.Minute
+	}
+	return interval
+}
+
+func (t *BatteryTask) Hysteresis() float64 { return 0 }
+
+func (t *BatteryTask) Check(ctx context.Context) (bool, string, error) {
+	cap, stat, err := t.s.getBatteryInfo()
+	if err != nil {
+		return false, "", err
+	}
+
+	// Initialize on first call
+	if t.lastCap == 0 {
+		t.lastCap = cap
+		t.lastStat = stat
+		return false, "", nil
+	}
+
+	// Low battery at 20% or 10% (edge trigger on change)
+	if (cap == 20 || cap == 10) && cap != t.lastCap {
+		return true, fmt.Sprintf("Low battery: %d%% (%s)", cap, stat), nil
+	}
+
+	// Status change
+	if stat != t.lastStat {
+		t.lastStat = stat
+		mode := strings.ToLower(stat)
+		return true, fmt.Sprintf("Battery - %s (%d%%)", mode, cap), nil
+	}
+
+	t.lastCap = cap
+	return false, "", nil
+}
+
+// --- CPU Task ---
+
+type CPUTask struct {
+	s      *server
+	alerted bool
+}
+
+func (t *CPUTask) Name() string { return "cpu" }
+
+func (t *CPUTask) Interval() time.Duration {
+	interval := time.Duration(t.s.cfg.Monitoring.Cpu) * time.Minute
+	if interval <= 0 {
+		interval = 2 * time.Minute
+	}
+	return interval
+}
+
+func (t *CPUTask) Hysteresis() float64 { return 5.0 }
+
+func (t *CPUTask) Check(ctx context.Context) (bool, string, error) {
+	temp, err := t.s.getCpuTemperature()
+	if err != nil {
+		return false, "", err
+	}
+
+	threshold := t.s.cfg.Limits.CpuMaxTemperature
+
+	if temp > threshold {
+		if !t.alerted {
+			t.alerted = true
+			return true, fmt.Sprintf("CPU overheating! Temperature: %.1f°C (Threshold: %.1f°C)", temp, threshold), nil
+		}
+		return false, "", nil
+	}
+
+	if t.alerted && temp < threshold-t.Hysteresis() {
+		t.alerted = false
+		return true, fmt.Sprintf("CPU temperature normal: %.1f°C", temp), nil
+	}
+
+	return false, "", nil
+}
+
+// --- Disk Task ---
+
+type DiskTask struct {
+	s          *server
+	diskAlerted map[string]bool
+}
+
+func (t *DiskTask) Name() string { return "disk" }
+
+func (t *DiskTask) Interval() time.Duration {
+	interval := time.Duration(t.s.cfg.Monitoring.Disk) * time.Minute
+	if interval <= 0 {
+		interval = 10 * time.Minute
+	}
+	return interval
+}
+
+func (t *DiskTask) Hysteresis() float64 { return 5.0 }
+
+func (t *DiskTask) Check(ctx context.Context) (bool, string, error) {
+	paths := map[string]string{
+		"System SSD":      "/",
+		"Immich Storages": t.s.cfg.Backup.SourceDirectory,
+	}
+
+	for name, path := range paths {
+		disk, err := t.s.getDiskStat(path)
+		if err != nil {
+			continue
+		}
+
+		isAlerted := t.diskAlerted[name]
+		if disk.FreePct < t.s.cfg.Limits.DiskMinFreePercent {
+			if !isAlerted {
+				t.diskAlerted[name] = true
+				return true, fmt.Sprintf("Low disk space on [%s] (%s): %.1f%% free", name, path, disk.FreePct), nil
+			}
+		} else {
+			if isAlerted && disk.FreePct > t.s.cfg.Limits.DiskMinFreePercent+t.Hysteresis() {
+				t.diskAlerted[name] = false
+				return true, fmt.Sprintf("Disk space [%s] restored: %.1f%% free", name, disk.FreePct), nil
+			}
+		}
+	}
+
+	return false, "", nil
+}
+
+// --- Reboot Task ---
+
+type RebootTask struct {
+	s      *server
+	alerted bool
+}
+
+func (t *RebootTask) Name() string { return "reboot_required" }
+
+func (t *RebootTask) Interval() time.Duration {
+	interval := time.Duration(t.s.cfg.Monitoring.NeedReboot) * time.Minute
+	if interval == 0 {
+		interval = time.Hour
+	}
+	return interval
+}
+
+func (t *RebootTask) Hysteresis() float64 { return 0 }
+
+func (t *RebootTask) Check(ctx context.Context) (bool, string, error) {
+	required := needsReboot()
+
+	if required && !t.alerted {
+		t.alerted = true
+		return true, "Server reboot required after system update.", nil
+	}
+
+	if !required && t.alerted {
+		t.alerted = false
+	}
+
+	return false, "", nil
+}
+
+// --- Helper functions (unchanged) ---
 
 func (s *server) getBatteryInfo() (int, string, error) {
 	capRaw, err := s.sysRunner.ReadFile("/sys/class/power_supply/BAT0/capacity")
@@ -45,8 +272,7 @@ type DiskStat struct {
 }
 
 func (s *server) getDiskStat(path string) (*DiskStat, error) {
-	var stat syscall.Statfs_t
-	err := syscall.Statfs(path, &stat)
+	stat, err := s.sysRunner.Statfs(path)
 	if err != nil {
 		return nil, err
 	}
@@ -69,144 +295,7 @@ func (s *server) getDiskStat(path string) (*DiskStat, error) {
 	}, nil
 }
 
-func (s *server) monitorBatteryLoop() {
-	for {
-		interval := time.Duration(s.cfg.Monitoring.Battery) * time.Minute
-		if interval <= 0 {
-			interval = 5 * time.Minute
-		}
-
-		cap, stat, err := s.getBatteryInfo()
-		if err == nil {
-			s.mu.Lock()
-			if s.lastCap == 0 {
-				s.lastCap = cap
-				s.lastStat = stat
-			}
-
-			// Оповещаем если заряд упал до 20% или 10%
-			if (cap == 20 || cap == 10) && s.lastCap != cap {
-				s.eventChan <- &pb.StreamEventsResponse{
-					Type:    "battery",
-					Message: fmt.Sprintf("Low battery: %d%% (%s)", cap, stat),
-				}
-			}
-			// Оповещаем при смене статуса подключения зарядки
-			if stat != s.lastStat {
-				mode := strings.ToLower(stat)
-				msg := fmt.Sprintf("Battery - %s (%d%%)", mode, cap)
-				s.eventChan <- &pb.StreamEventsResponse{Type: "battery", Message: msg}
-				s.lastStat = stat
-			}
-
-			s.lastCap = cap
-			s.mu.Unlock()
-		}
-		time.Sleep(interval)
-	}
-}
-
-func (s *server) monitorCpuLoop() {
-	for {
-		interval := time.Duration(s.cfg.Monitoring.Cpu) * time.Minute
-		if interval <= 0 {
-			interval = 2 * time.Minute
-		}
-
-		temp, err := s.getCpuTemperature()
-		if err == nil {
-			s.mu.Lock()
-			if temp > s.cfg.Limits.CpuMaxTemperature {
-				if !s.cpuAlerted {
-					s.eventChan <- &pb.StreamEventsResponse{
-						Type:    "cpu",
-						Message: fmt.Sprintf("CPU overheating! Temperature: %.1f°C (Threshold: %.1f°C)", temp, s.cfg.Limits.CpuMaxTemperature),
-					}
-					s.cpuAlerted = true
-				}
-			} else {
-				if s.cpuAlerted && temp < s.cfg.Limits.CpuMaxTemperature-5.0 {
-					s.eventChan <- &pb.StreamEventsResponse{
-						Type:    "cpu",
-						Message: fmt.Sprintf("CPU temperature normal: %.1f°C", temp),
-					}
-					s.cpuAlerted = false
-				}
-			}
-			s.mu.Unlock()
-		}
-		time.Sleep(interval)
-	}
-}
-
-func (s *server) monitorRebootLoop() {
-	for {
-		interval := time.Duration(s.cfg.Monitoring.NeedReboot) * time.Minute
-		if interval == 0 {
-			interval = time.Hour
-		}
-		required := needsReboot()
-		s.mu.Lock()
-		if required && !s.rebootAlerted {
-			s.eventChan <- &pb.StreamEventsResponse{
-				Type:    "reboot_required",
-				Message: "Server reboot required after system update.",
-			}
-			s.rebootAlerted = true
-		} else if !required && s.rebootAlerted {
-			s.rebootAlerted = false
-		}
-		s.mu.Unlock()
-		time.Sleep(interval)
-	}
-}
-
 func needsReboot() bool {
 	_, err := os.Stat("/var/run/reboot-required")
 	return err == nil
-}
-
-func (s *server) monitorDisksLoop() {
-	if s.diskAlerted == nil {
-		s.diskAlerted = make(map[string]bool)
-	}
-
-	for {
-		interval := time.Duration(s.cfg.Monitoring.Disk) * time.Minute
-		if interval <= 0 {
-			interval = 10 * time.Minute
-		}
-
-		paths := map[string]string{
-			"System SSD":      "/",
-			"Immich Storages": s.cfg.Backup.SourceDirectory,
-		}
-
-		for name, path := range paths {
-			disk, err := s.getDiskStat(path)
-			if err == nil {
-				s.mu.Lock()
-				isAlerted := s.diskAlerted[name]
-				if disk.FreePct < s.cfg.Limits.DiskMinFreePercent {
-					if !isAlerted {
-						s.eventChan <- &pb.StreamEventsResponse{
-							Type:    "disk",
-							Message: fmt.Sprintf("Low disk space on [%s] (%s): %.1f%% free", name, path, disk.FreePct),
-						}
-						s.diskAlerted[name] = true
-					}
-				} else {
-					if isAlerted && disk.FreePct > s.cfg.Limits.DiskMinFreePercent+5.0 {
-						s.eventChan <- &pb.StreamEventsResponse{
-							Type:    "disk",
-							Message: fmt.Sprintf("Disk space [%s] restored: %.1f%% free", name, disk.FreePct),
-						}
-						s.diskAlerted[name] = false
-					}
-				}
-				s.mu.Unlock()
-			}
-		}
-		time.Sleep(interval)
-	}
 }
