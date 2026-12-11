@@ -33,6 +33,7 @@ full_project.txt
 
 # Исключаем файлы и сервисы, не относящиеся к боту
 agent/
+internal/
 
 # Исключаем служебные файлы инструментов и шаблоны
 .clinerules
@@ -51,5 +52,5 @@ docker-compose*.yml
 *.md
 
 # Исключаем тесты
-handler_test.go
-e2e/
+*_test.go
+e2e_test/
