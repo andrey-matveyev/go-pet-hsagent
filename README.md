@@ -8,53 +8,74 @@ Below are examples of how interacting with the bot looks in Telegram. Emojis are
 
 **Command /status**
 ```
-Server Status:
-Model: HP ProLiant DL360 Gen10
-Uptime: 12 days, 4:15:22
-Battery: 100% (Charging)
-Reboot required: NO
+HP ProBook 4740s Server Status::
+• Uptime: 3h / 47m
+• Battery: 100% (Full)
+• Reboot required: NO
 
 CPU Usage:
-Overall (%): 12.5 (58.3°C)
-Cores (%): [ 8 / 15 / 10 / 5 ]
+• Overall (%): 0.0 (45.0°C)
+• Cores (%):  0 / 0 / 0 / 0 
 
 Memory Usage:
-RAM (GB): 8.2 / 32.0 (25.6%)
-Swap (GB): 0.0 / 16.0 (0.0%)
+• RAM (GB): 1.9 / 5.2 (36.6%)
+• Swap (GB): 0.0 / 4.0 (0.0%)
 
 Disk Usage:
-/mnt/storage (GB): 450 / 1000 (45.0%)
+• SSD (GB): 45 / 218 (20.6%)
+• SSD (GB): 255 / 916 (27.8%)
 
-2024-01-15T08:30:00Z
+2026-12-11T21:29:23Z
 ```
 
 **Command /test**
 ```
-Self-test completed: all systems OK.
-2024-01-15T08:31:10Z
+Test notification: gRPC event stream is working correctly!
+2026-12-11T21:52:35Z
+```
+```
+Test event successfully sent to stream.
+2026-12-11T21:52:35Z
 ```
 
 **Command /backup**
 ```
-Backup completed successfully.
-2024-01-15T08:32:05Z
+Backup started. Synchronizing storage to external drive...
+2026-12-11T21:53:49Z
+```
+```
+Backup completed successfully. External drive powered off.
+2026-12-11T21:56:16Z
 ```
 
 **Command /reboot** (requires confirmation)
 ```
-Are you sure you want to reboot the server?
+AAre you sure you want to reboot the server?
+2026-12-10T07:15:20Z
 [Yes] [No]
 ```
 After pressing "Yes":
 ```
-Server reboot initiated (in 1 minute).
-2024-01-15T08:35:00Z
+Server reboot initiated.
+2026-12-10T07:15:23Z
+```
+```
+Bot is shutting down.
+2026-12-10T07:15:24Z
+```
+```
+Bot loaded and ready.
+2026-12-10T07:15:59Z
 ```
 
 **Automatic notification from the agent**
 ```
-ALERT: CPU temperature exceeded threshold (92.1°C > 85.0°C).
-2024-01-15T09:10:00Z
+Battery - charging (48%)
+2026-12-11T07:15:47Z
+```
+```
+Battery - full (100%)
+2026-12-11T08:25:47Z
 ```
 
 ## Features

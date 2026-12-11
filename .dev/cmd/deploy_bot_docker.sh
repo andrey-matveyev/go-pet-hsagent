@@ -18,6 +18,7 @@ set -e
 #   2. Create mandatory .env file in /var/lib/casaos/apps/hsagent-bot/.env:
 #      TG_TOKEN=your_bot_token
 #      TG_CHAT_ID=your_chat_id
+#      AGENT_ADDR=127.0.0.1:50051
 #   3. Configure sudoers via `sudo visudo` for NOPASSWD execution of docker/cp commands:
 #      Cmnd_Alias BOT_CMDS = /usr/bin/docker load -i /opt/hsagent-bot/hsagent-bot.tar, \
 #                            /usr/bin/docker compose *, \

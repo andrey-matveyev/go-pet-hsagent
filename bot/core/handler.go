@@ -65,7 +65,7 @@ func HandleCallbackQuery(ctx context.Context, client pb.MonitorServiceClient, bo
 			return
 		}
 
-		msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp("Server reboot initiated (in 1 minute)."))
+		msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp("Server reboot initiated."))
 		msg.ParseMode = "Markdown"
 		if _, err := bot.Send(msg); err != nil {
 			slog.Warn("failed to send reboot confirmation response", "error", err)
@@ -361,7 +361,7 @@ func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, b
 					}
 					if update.CallbackQuery.Message.Chat.ID != chatID {
 						slog.Warn("unauthorized callback attempt", "chatID", update.CallbackQuery.Message.Chat.ID, "data", update.CallbackQuery.Data)
-	
+
 						continue
 					}
 					HandleCallbackQuery(ctx, client, bot, update.CallbackQuery)
@@ -374,7 +374,7 @@ func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, b
 
 				if update.Message.Chat.ID != chatID {
 					slog.Warn("unauthorized access attempt", "chatID", update.Message.Chat.ID, "text", update.Message.Text)
-	
+
 					continue
 				}
 
