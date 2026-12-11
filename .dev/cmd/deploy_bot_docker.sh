@@ -42,20 +42,21 @@ on_error() {
 }
 trap 'on_error $LINENO' ERR
 
-# Проверка обязательных переменных
-: "${REMOTE_USER:?REMOTE_USER is not set}"
-: "${REMOTE_HOST:?REMOTE_HOST is not set}"
-: "${REMOTE_DIR:?REMOTE_DIR is not set}"
-: "${CASAOS_APP_DIR:?CASAOS_APP_DIR is not set}"
-: "${IMAGE_NAME:?IMAGE_NAME is not set}"
-: "${TAR_NAME:?TAR_NAME is not set}"
-
+# Configuration variables (can be overridden via environment variables or edited here)
 REMOTE_USER="${REMOTE_USER:-andrey}"
 REMOTE_HOST="${REMOTE_HOST:-192.168.50.201}"
 REMOTE_DIR="${REMOTE_DIR:-/opt/hsagent-bot}"
 CASAOS_APP_DIR="${CASAOS_APP_DIR:-/var/lib/casaos/apps/hsagent-bot}"
 IMAGE_NAME="hsagent-bot:latest"
 TAR_NAME="hsagent-bot.tar"
+
+# Проверка обязательных переменных (после присвоения значений по умолчанию)
+: "${REMOTE_USER:?REMOTE_USER is not set}"
+: "${REMOTE_HOST:?REMOTE_HOST is not set}"
+: "${REMOTE_DIR:?REMOTE_DIR is not set}"
+: "${CASAOS_APP_DIR:?CASAOS_APP_DIR is not set}"
+: "${IMAGE_NAME:?IMAGE_NAME is not set}"
+: "${TAR_NAME:?TAR_NAME is not set}"
 
 # Проверка обязательных переменных (резервная)
 if [ -z "$REMOTE_HOST" ]; then
@@ -126,3 +127,7 @@ rm -f "$LOCAL_TAR"
 LOCAL_TAR=""
 
 echo "=== Bot Docker deployment completed successfully! ==="
+
+
+
+

@@ -37,11 +37,6 @@ on_error() {
 }
 trap 'on_error $LINENO' ERR
 
-# Проверка обязательных переменных
-: "${REMOTE_USER:?REMOTE_USER is not set}"
-: "${REMOTE_HOST:?REMOTE_HOST is not set}"
-: "${REMOTE_DIR:?REMOTE_DIR is not set}"
-
 # Configuration variables (can be overridden via environment variables or edited here)
 REMOTE_USER="${REMOTE_USER:-andrey}"
 REMOTE_HOST="${REMOTE_HOST:-192.168.50.201}"
@@ -49,7 +44,12 @@ REMOTE_DIR="${REMOTE_DIR:-/opt/homemonitor}"
 BINARY_NAME="agent_bin"
 LOCAL_BINARY_PATH="./$BINARY_NAME"
 
-# Проверка обязательных переменных (резервная, если trap не сработал на старых версиях bash)
+# Проверка обязательных переменных (после присвоения значений по умолчанию)
+: "${REMOTE_USER:?REMOTE_USER is not set}"
+: "${REMOTE_HOST:?REMOTE_HOST is not set}"
+: "${REMOTE_DIR:?REMOTE_DIR is not set}"
+
+# Резервная проверка для старых оболочек без поддержки ${VAR:?}
 if [ -z "$REMOTE_HOST" ]; then
     echo "Error: REMOTE_HOST is not set."
     echo "Usage: REMOTE_HOST=192.168.50.201 ./.dev/cmd/deploy_agent.sh"
