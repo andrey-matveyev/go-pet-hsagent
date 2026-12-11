@@ -29,9 +29,15 @@ git checkout -b issue-123-add-timestamp main
 ```
 
 ### 2.2 Git Identity
-All local commits must be made using the following local configuration:
+All local commits must be made using the following local (repository-specific) configuration:
 - **User Name**: `ai-dev-assistant-bot[bot]`
 - **User Email**: `5744773+ai-dev-assistant-bot[bot]@users.noreply.github.com`
+
+**Before committing**, always verify the current effective user via local config:
+```bash
+git config --local --list | grep -E 'user\.(name|email)'
+```
+Never modify the global git config (`git config --global`). Only set or read repository-local config (`git config --local`) to avoid affecting other projects.
 
 ### 2.3 Commit Message Standard (local)
 Follow the **Conventional Commits** specification:
