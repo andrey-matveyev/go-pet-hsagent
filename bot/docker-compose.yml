@@ -8,6 +8,7 @@ services:
     environment:
       - TG_TOKEN=${TG_TOKEN}
       - TG_CHAT_ID=${TG_CHAT_ID}
+      - AGENT_ADDR=${AGENT_ADDR}
     # Настройки отображения в интерфейсе CasaOS
     x-casaos:
       architectures:

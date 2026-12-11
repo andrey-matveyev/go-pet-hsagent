@@ -35,7 +35,10 @@ nano /var/lib/casaos/apps/hsagent-bot/.env
 ```env
 TG_TOKEN=your_telegram_bot_token_here
 TG_CHAT_ID=your_telegram_chat_id_here
+AGENT_ADDR=127.0.0.1:50051
 ```
+
+Переменная `AGENT_ADDR` указывает адрес gRPC-агента. По умолчанию `127.0.0.1:50051` (подходит для `network_mode: host` и bare-metal). В Docker Desktop/CasaOS можно оставить значение по умолчанию, если агент läuft на том же хосте.
 
 ### 3. Настройка прав `sudo` через `visudo`
 Для того чтобы скрипт деплоя мог загружать Docker-образ, управлять контейнерами через `docker compose` и обновлять конфигурацию без предоставления полного доступа `root`, настройте права:
