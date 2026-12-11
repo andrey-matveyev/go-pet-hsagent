@@ -163,12 +163,13 @@ func TestHandleCommand_Status(t *testing.T) {
 
 	msg := &tgbotapi.Message{
 		Text: "/status",
+		Chat: &tgbotapi.Chat{ID: 12345},
 		Entities: []tgbotapi.MessageEntity{
 			{Type: "bot_command", Offset: 0, Length: 7},
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -191,12 +192,13 @@ func TestHandleCommand_Backup(t *testing.T) {
 
 	msg := &tgbotapi.Message{
 		Text: "/backup",
+		Chat: &tgbotapi.Chat{ID: 12345},
 		Entities: []tgbotapi.MessageEntity{
 			{Type: "bot_command", Offset: 0, Length: 7},
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {

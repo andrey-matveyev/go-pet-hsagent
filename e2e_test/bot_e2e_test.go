@@ -116,7 +116,7 @@ func (c *capturedLog) contains(substr string) bool {
 // --- Tests: HandleCommand ---
 
 func TestE2E_HandleCommand_Status(t *testing.T) {
-	core.ChatID = 12345
+	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{
@@ -140,7 +140,7 @@ func TestE2E_HandleCommand_Status(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -169,7 +169,7 @@ func TestE2E_HandleCommand_Status(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Test(t *testing.T) {
-	core.ChatID = 12345
+	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{
@@ -184,7 +184,7 @@ func TestE2E_HandleCommand_Test(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -202,7 +202,7 @@ func TestE2E_HandleCommand_Test(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Backup(t *testing.T) {
-	core.ChatID = 12345
+	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{
@@ -217,7 +217,7 @@ func TestE2E_HandleCommand_Backup(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -235,7 +235,7 @@ func TestE2E_HandleCommand_Backup(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Reboot(t *testing.T) {
-	core.ChatID = 12345
+	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{}
@@ -248,7 +248,7 @@ func TestE2E_HandleCommand_Reboot(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -270,7 +270,7 @@ func TestE2E_HandleCommand_Reboot(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Help(t *testing.T) {
-	core.ChatID = 12345
+	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{}
@@ -283,7 +283,7 @@ func TestE2E_HandleCommand_Help(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -306,7 +306,7 @@ func TestE2E_HandleCommand_Help(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Unknown(t *testing.T) {
-	core.ChatID = 12345
+	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{}
@@ -319,7 +319,7 @@ func TestE2E_HandleCommand_Unknown(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -333,7 +333,7 @@ func TestE2E_HandleCommand_Unknown(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Status_GRPCError(t *testing.T) {
-	core.ChatID = 12345
+	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{
@@ -348,7 +348,7 @@ func TestE2E_HandleCommand_Status_GRPCError(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -364,7 +364,7 @@ func TestE2E_HandleCommand_Status_GRPCError(t *testing.T) {
 // --- Tests: HandleCallbackQuery (reboot confirm / cancel) ---
 
 func TestE2E_HandleCallbackQuery_RebootConfirm(t *testing.T) {
-	core.ChatID = 12345
+	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{
@@ -397,7 +397,7 @@ func TestE2E_HandleCallbackQuery_RebootConfirm(t *testing.T) {
 }
 
 func TestE2E_HandleCallbackQuery_RebootCancel(t *testing.T) {
-	core.ChatID = 12345
+	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{}
@@ -430,7 +430,7 @@ func TestE2E_HandleCallbackQuery_RebootCancel(t *testing.T) {
 // --- Tests: Unauthorized chatID ---
 
 func TestE2E_HandleCommand_UnauthorizedChatID(t *testing.T) {
-	core.ChatID = 12345 // authorized chat
+	 // authorized chat
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{}
@@ -445,15 +445,15 @@ func TestE2E_HandleCommand_UnauthorizedChatID(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
 
 	// Must log the unauthorized attempt
 	logOutput := captured.release()
-	if !strings.Contains(logOutput, "Unauthorized access attempt") {
+	if !strings.Contains(logOutput, "unauthorized access attempt") {
 		t.Errorf("Expected log about unauthorized access, got: %s", logOutput)
 	}
-	if !strings.Contains(logOutput, "ChatID: 99999") {
-		t.Errorf("Expected log to mention ChatID 99999, got: %s", logOutput)
+	if !strings.Contains(logOutput, "chatID=99999") {
+		t.Errorf("Expected log to mention chatID 99999, got: %s", logOutput)
 	}
 
 	// No message should be sent
