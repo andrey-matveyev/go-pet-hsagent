@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"strconv"
 	"syscall"
 	"time"
 
@@ -50,14 +49,10 @@ func main() {
 	}
 	slog.SetDefault(slog.New(handler))
 
-	// Read configuration from environment variables
-	core.TgBotToken = os.Getenv("TG_TOKEN")
-	idRaw := os.Getenv("TG_CHAT_ID")
-
-	var err error
-	core.ChatID, err = strconv.ParseInt(idRaw, 10, 64)
-	if core.TgBotToken == "" || err != nil || core.ChatID == 0 {
-		slog.Error("TG_TOKEN and TG_CHAT_ID environment variables must be set")
+	// Load configuration from environment variables
+	cfg, err := core.LoadConfig()
+	if err != nil {
+		slog.Error("failed to load configuration", "error", err)
 		os.Exit(1)
 	}
 
@@ -66,7 +61,7 @@ func main() {
 	defer stop()
 
 	// Initialize Telegram API
-	bot, err := tgbotapi.NewBotAPI(core.TgBotToken)
+	bot, err := tgbotapi.NewBotAPI(cfg.TgBotToken)
 	if err != nil {
 		slog.Error("failed to init tg bot", "error", err)
 		os.Exit(1)
@@ -74,7 +69,7 @@ func main() {
 	slog.Info("Bot successfully authorized", "username", bot.Self.UserName)
 
 	// Connect to gRPC Agent
-	client, conn, err := core.InitGRPCClient()
+	client, conn, err := core.InitGRPCClient(cfg.AgentAddr)
 	if err != nil {
 		slog.Error("did not connect to grpc agent", "error", err)
 		os.Exit(1)
@@ -89,10 +84,10 @@ func main() {
 	}
 
 	// 🛡️ FAULT TOLERANCE: Передаем ctx первым аргументом
-	shutdownDone := core.StartAlarmStream(ctx, client, bot, startupMsg, shutdownMsg)
+	shutdownDone := core.StartAlarmStream(ctx, client, bot, cfg.ChatID, startupMsg, shutdownMsg)
 
 	// Start processing incoming Telegram chat commands
-	core.StartTelegramBotLoop(ctx, client, bot)
+	core.StartTelegramBotLoop(ctx, client, bot, cfg.ChatID)
 
 	// Ждем завершения цикла обновлений Telegram
 	<-ctx.Done()

@@ -88,7 +88,7 @@ func HandleCallbackQuery(ctx context.Context, client pb.MonitorServiceClient, bo
 // shutdownMsg — функция, возвращающая сообщение о выгрузке бота (вызывается в момент остановки)
 // Возвращает канал, который закрывается после завершения всех операций выгрузки
 // (отправка сообщения о выгрузке и сохранение очереди на диск).
-func StartAlarmStream(ctx context.Context, client pb.MonitorServiceClient, bot TelegramSender, startupMsg string, shutdownMsg func() string) <-chan struct{} {
+func StartAlarmStream(ctx context.Context, client pb.MonitorServiceClient, bot TelegramSender, chatID int64, startupMsg string, shutdownMsg func() string) <-chan struct{} {
 	listQueue := queue.NewListQueue[QueueItem]()
 
 	// 1. ЗАГРУЗКА ИЗ ФАЙЛА (при старте)
@@ -96,9 +96,9 @@ func StartAlarmStream(ctx context.Context, client pb.MonitorServiceClient, bot T
 
 	// 1.1. СООБЩЕНИЕ О ЗАГРУЗКЕ БОТА (первым делом, до обработки очереди)
 	if startupMsg != "" {
-		if err := sendTextMessage(bot, ChatID, startupMsg); err != nil {
+		if err := sendTextMessage(bot, chatID, startupMsg); err != nil {
 			slog.Warn("failed to send startup message, queuing", "error", err)
-			listQueue.Push(QueueItem{ChatID: ChatID, Text: startupMsg, ParseMode: "Markdown"})
+			listQueue.Push(QueueItem{ChatID: chatID, Text: startupMsg, ParseMode: "Markdown"})
 		}
 	}
 
@@ -162,7 +162,7 @@ func StartAlarmStream(ctx context.Context, client pb.MonitorServiceClient, bot T
 			default:
 			}
 
-			if err := processStream(ctx, client, inpChan); err != nil {
+			if err := processStream(ctx, client, inpChan, chatID); err != nil {
 				slog.Warn("stream connection issue, reconnecting in 5s", "error", err)
 			}
 
@@ -185,9 +185,9 @@ func StartAlarmStream(ctx context.Context, client pb.MonitorServiceClient, bot T
 		if shutdownMsg != nil {
 			msg := shutdownMsg()
 			if msg != "" {
-				if err := sendTextMessage(bot, ChatID, msg); err != nil {
+				if err := sendTextMessage(bot, chatID, msg); err != nil {
 					slog.Warn("failed to send shutdown message, queuing", "error", err)
-					listQueue.Push(QueueItem{ChatID: ChatID, Text: msg, ParseMode: "Markdown"})
+					listQueue.Push(QueueItem{ChatID: chatID, Text: msg, ParseMode: "Markdown"})
 				}
 			}
 		}
@@ -306,7 +306,7 @@ func saveQueueToFile(q queue.Queue[QueueItem], pendingMsg *QueueItem) {
 	slog.Info("saved unsent messages to disk", "count", len(remainingItems), "path", queueFilePath)
 }
 
-func processStream(ctx context.Context, client pb.MonitorServiceClient, inpChan chan<- QueueItem) error {
+func processStream(ctx context.Context, client pb.MonitorServiceClient, inpChan chan<- QueueItem, chatID int64) error {
 	streamCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -324,13 +324,13 @@ func processStream(ctx context.Context, client pb.MonitorServiceClient, inpChan 
 		}
 
 		inpChan <- QueueItem{
-			ChatID: ChatID,
+			ChatID: chatID,
 			Text:   withTimestamp(event.Message),
 		}
 	}
 }
 
-func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, bot TelegramSender) {
+func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, bot TelegramSender, chatID int64) {
 	// Если передана реальная структура tgbotapi.BotAPI, включаем получение апдейтов
 	if realBot, ok := bot.(*tgbotapi.BotAPI); ok {
 		u := tgbotapi.NewUpdate(0)
@@ -359,7 +359,7 @@ func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, b
 						slog.Warn("CallbackQuery without message", "data", update.CallbackQuery.Data)
 						continue
 					}
-					if update.CallbackQuery.Message.Chat.ID != ChatID {
+					if update.CallbackQuery.Message.Chat.ID != chatID {
 						slog.Warn("unauthorized callback attempt", "chatID", update.CallbackQuery.Message.Chat.ID, "data", update.CallbackQuery.Data)
 	
 						continue
@@ -372,20 +372,20 @@ func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, b
 					continue
 				}
 
-				if update.Message.Chat.ID != ChatID {
+				if update.Message.Chat.ID != chatID {
 					slog.Warn("unauthorized access attempt", "chatID", update.Message.Chat.ID, "text", update.Message.Text)
 	
 					continue
 				}
 
-				HandleCommand(ctx, client, bot, update.Message)
+				HandleCommand(ctx, client, bot, chatID, update.Message)
 			}
 		}
 	}
 }
 
-func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bot TelegramSender, msg *tgbotapi.Message) {
-	if ChatID != 0 && (msg.Chat == nil || msg.Chat.ID != ChatID) {
+func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bot TelegramSender, chatID int64, msg *tgbotapi.Message) {
+	if chatID != 0 && (msg.Chat == nil || msg.Chat.ID != chatID) {
 		chatIDVal := int64(0)
 		if msg.Chat != nil {
 			chatIDVal = msg.Chat.ID
@@ -472,7 +472,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 				tgbotapi.NewInlineKeyboardButtonData("No", "reboot_cancel"),
 			),
 		)
-		rebootMsg := tgbotapi.NewMessage(ChatID, withTimestamp("Are you sure you want to reboot the server?"))
+		rebootMsg := tgbotapi.NewMessage(chatID, withTimestamp("Are you sure you want to reboot the server?"))
 		rebootMsg.ReplyMarkup = keyboard
 		rebootMsg.ParseMode = "Markdown"
 		if _, err := bot.Send(rebootMsg); err != nil {
@@ -497,7 +497,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 	}
 
 	if text != "" {
-		replyMsg := tgbotapi.NewMessage(ChatID, text)
+		replyMsg := tgbotapi.NewMessage(chatID, text)
 		replyMsg.ParseMode = "Markdown"
 		if _, err := bot.Send(replyMsg); err != nil {
 			slog.Warn("failed to send Telegram response", "error", err)
