@@ -45,7 +45,9 @@ Follow the **Conventional Commits** specification:
 ### 2.4 Execution Rules
 - **Strict Adherence**: Do not perform actions not explicitly requested.
 - **Tests**: Do not run or check tests until the primary task is completed and approved. If tests need fixing, do it in the same branch as a separate `test:` commit after approval.
-- **Push/PR**: Do not push or create a Pull Request until all changes are reviewed and approved locally. Commit locally, but defer push and PR creation to the final step.
+- **Push/PR**: Do NOT push or create a Pull Request until all changes are reviewed and explicitly approved by the user. Commit locally, but defer push and PR creation until the user says "отправь на гитхаб".
+- Show the user all diffs (`git diff --name-only HEAD` and file contents) before requesting approval.
+- Tests are fixed only after the primary task is approved, as a separate `test:` commit or separate task on user request.
 
 ## 3. Completion & Submission
 
@@ -60,7 +62,8 @@ Instead of `git push` with an installation token, use the MCP tool **`mcp__githu
    git status --porcelain
    ```
 2. Read each changed file's content (locally).
-3. Call `mcp__github__push_files` with the branch, files, and commit message.
+3. **STOP.** Show the diffs to the user and wait for explicit approval (command: "отправь на гитхаб").
+4. **Only after user approval:** Call `mcp__github__push_files` with the branch, files, and commit message.
 
 **Example (MCP):**
 ```js
@@ -108,9 +111,17 @@ All GitHub API interactions (read/create issues, create/update PRs, add comments
 ### 3.4 Minimal-Step Checklist
 1. `git checkout -b <branch> main`
 2. Make changes locally
-3. (Optional) `git add -A && git commit -m "<type>: <desc>"` — for local history
-4. `mcp__github__push_files` — sync changed files to GitHub (no token needed)
-5. `mcp__github__create_pull_request` — create PR with `Closes #<issue>` in body
+3. `git add -A && git commit -m "<type>: <desc>"` — commit locally
+4. **STOP.** Show diffs to the user and wait for explicit approval.
+   - User reviews `git diff --name-only HEAD` and file contents.
+   - User gives explicit command: "отправь на гитхаб" or similar.
+5. **Only after user approval:** `mcp__github__push_files` — sync changed files to GitHub.
+6. **Only after user approval:** `mcp__github__create_pull_request` — create PR with `Closes #<issue>` in body.
+
+**⚠️ CRITICAL: Do NOT push or create a PR until the user explicitly approves.**
+- The user must see and approve all diffs first.
+- Tests are fixed only after the primary task is approved, as a separate `test:` commit or separate task.
+- Never combine implementation, push, and PR creation in one step without user confirmation.
 
 ### 3.5 Example Commands (copy-paste templates)
 
@@ -126,9 +137,9 @@ git diff --name-only HEAD
 git add -A && git commit -m "feat: add timestamp to telegram message"
 ```
 
-**MCP (JavaScript):**
+**MCP (JavaScript) — call these ONLY after user approval:**
 ```js
-// Push changed files to GitHub
+// Push changed files to GitHub — ONLY after user says "отправь на гитхаб"
 await tools.mcp__github__push_files({
   owner: "<owner>",
   repo: "<repo>",
@@ -139,7 +150,7 @@ await tools.mcp__github__push_files({
   ]
 });
 
-// Create Pull Request
+// Create Pull Request — ONLY after push is done and user confirms
 await tools.mcp__github__create_pull_request({
   owner: "<owner>",
   repo: "<repo>",
@@ -149,7 +160,7 @@ await tools.mcp__github__create_pull_request({
   body: "Closes #123"
 });
 
-// Comment on an issue
+// Comment on an issue — ONLY after PR is created
 await tools.mcp__github__add_issue_comment({
   owner: "<owner>",
   repo: "<repo>",
@@ -157,3 +168,6 @@ await tools.mcp__github__add_issue_comment({
   body: "Done, see PR."
 });
 ```
+
+**Order of operations (must not be changed):**
+1. Implement → 2. Commit locally → 3. User reviews diffs → 4. User approves → 5. Push → 6. Create PR.
