@@ -85,6 +85,29 @@ await tools.mcp__github__push_files({
 });
 ```
 
+**⚠️ Important rule for calling `mcp__github__push_files` from codemode:**
+- Never use `require('fs')` or Node.js APIs to read files inside codemode — the sandbox does not support them.
+- Read all files only via `await tools.read({ path: "..." })` within the same script.
+- The file content is taken from `tools.read()` result. For text files the result may be a plain string; for binary/image files it is an object with a `.data` field. Always use a safe fallback:
+  `const content = typeof result === 'string' ? result : (result.data || result.text || '');`
+- Do not pre-read files in the terminal before codemode — let `tools.read()` inside the script read them directly.
+- Example of correct code:
+  ```js
+  const mainGo = await tools.read({ path: "/abs/path/agent/main.go" });
+  const backupGo = await tools.read({ path: "/abs/path/agent/backup.go" });
+  const getContent = (r) => (typeof r === 'string' ? r : (r.data || r.text || ''));
+  return await tools.mcp__github__push_files({
+    owner: "<owner>",
+    repo: "<repo>",
+    branch: "<branch>",
+    message: "<commit message>",
+    files: [
+      { path: "agent/main.go", content: getContent(mainGo) },
+      { path: "agent/backup.go", content: getContent(backupGo) }
+    ]
+  });
+  ```
+
 ### 3.2 GitHub via MCP Server (issues, PRs, comments)
 All GitHub API interactions (read/create issues, create/update PRs, add comments) are performed through the **MCP server tools** `mcp__github__*`. Do not use `curl` for GitHub API anymore.
 
