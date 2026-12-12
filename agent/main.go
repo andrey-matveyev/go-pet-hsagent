@@ -46,7 +46,7 @@ func main() {
 
 	// Initialize structured JSON logger (slog)
 	handler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slogLevel,
+		Level:     slogLevel,
 		AddSource: true,
 	})
 	if debug {
@@ -82,25 +82,16 @@ func main() {
 		grpc.ChainStreamInterceptor(traceIDStreamInterceptor),
 	)
 	srv := &server{
-		cfg:           &cfg,
-		eventChan:     make(chan *pb.StreamEventsResponse, 20),
-		sysRunner:     &DefaultSystemRunner{}, // Передаем дефолтную реализацию
-		cpuReader:     &system.LinuxCPUStatReader{},
-		memReader:     &system.LinuxMemInfoReader{},
-		uptimeReader:  &system.LinuxUptimeReader{},
-		diskDetector:  &system.LinuxDiskTypeDetector{},
-		dmiReader:     &system.LinuxDMIReader{},
+		cfg:          &cfg,
+		eventChan:    make(chan *pb.StreamEventsResponse, 20),
+		sysRunner:    &DefaultSystemRunner{}, // Передаем дефолтную реализацию
+		cpuReader:    &system.LinuxCPUStatReader{},
+		memReader:    &system.LinuxMemInfoReader{},
+		uptimeReader: &system.LinuxUptimeReader{},
+		diskDetector: &system.LinuxDiskTypeDetector{},
+		dmiReader:    &system.LinuxDMIReader{},
 	}
 	pb.RegisterMonitorServiceServer(s, srv)
-
-	gCtx, cancel := context.WithTimeout(context.Background(), 1*time.Minute)
-	defer cancel()
-
-	if _, err := srv.setXHCIBind(srv.cfg.Backup.TargetXhciPCI, false, gCtx); err != nil {
-		slog.Warn("failed to unbind USB backup port", "pci", srv.cfg.Backup.TargetXhciPCI, "error", err)
-	} else {
-		slog.Info("USB backup port unbound", "pci", srv.cfg.Backup.TargetXhciPCI)
-	}
 
 	// Контекст с уведомлением о сигналах ОС для graceful shutdown (SIGTERM / SIGINT)
 	shutdownCtx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -135,6 +126,46 @@ func main() {
 		slog.Info("gRPC agent started", "address", cfg.Listener.ListenAddress)
 		if err := s.Serve(lis); err != nil {
 			slog.Error("gRPC server stopped", "error", err)
+		}
+	}()
+
+	// Отключение питания USB-порта бэкапа выполняется в фоне с повторными попытками,
+	// чтобы временная недоступность USB-контроллера не блокировала запуск агента.
+	go func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+
+		go func() {
+			<-shutdownCtx.Done()
+			cancel()
+		}()
+
+		const maxAttempts = 5
+		var backoff time.Duration = 2 * time.Second
+
+		for attempt := 1; attempt <= maxAttempts; attempt++ {
+			if _, err := srv.setXHCIBind(srv.cfg.Backup.TargetXhciPCI, false, ctx); err != nil {
+				slog.Warn("failed to unbind USB backup port",
+					"pci", srv.cfg.Backup.TargetXhciPCI,
+					"attempt", attempt,
+					"max_attempts", maxAttempts,
+					"error", err,
+				)
+				if attempt == maxAttempts {
+					slog.Warn("USB backup port could not be unbound after max attempts; continuing without it",
+						"pci", srv.cfg.Backup.TargetXhciPCI)
+					return
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(backoff):
+				}
+				backoff *= 2
+				continue
+			}
+			slog.Info("USB backup port unbound", "pci", srv.cfg.Backup.TargetXhciPCI)
+			return
 		}
 	}()
 

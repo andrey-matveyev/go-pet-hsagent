@@ -54,6 +54,9 @@ func (s *server) runBackupRoutine() {
 	s.isRunning = true
 	s.mu.Unlock()
 
+	globalCtx, cancel := context.WithTimeout(context.Background(), 4*time.Hour)
+	defer cancel()
+
 	s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Backup started. Synchronizing storage to external drive..."}
 
 	defer func() {
@@ -61,9 +64,6 @@ func (s *server) runBackupRoutine() {
 		s.isRunning = false
 		s.mu.Unlock()
 	}()
-
-	globalCtx, cancel := context.WithTimeout(context.Background(), 4*time.Hour)
-	defer cancel()
 
 	var logBuilder strings.Builder
 
