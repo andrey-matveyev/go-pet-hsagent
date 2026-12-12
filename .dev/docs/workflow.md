@@ -201,3 +201,31 @@ await tools.mcp__github__add_issue_comment({
 
 **Order of operations (must not be changed):**
 1. Implement → 2. Commit locally → 3. User reviews diffs → 4. User approves → 5. Push → 6. Create PR.
+
+---
+
+## 3.6 Correct MCP tool call examples (remember once and for all)
+
+### Reading a GitHub Issue (`mcp__github__issue_read`)
+Always use `method: "get"` and `issue_number` (not `number`).
+
+```js
+// ✓ Correct:
+return await tools.mcp__github__issue_read({
+  method: "get",
+  owner: "andrey-matveyev",
+  repo: "go-pet-hsagent",
+  issue_number: 69
+});
+
+// ✗ Incorrect — causes validation error:
+//   - method: "issue_read"   (expected "get")
+//   - number: 69             (expected issue_number)
+//   - method missing
+```
+
+**Remember once and for all:**
+- `mcp__github__issue_read` → `method: "get"`, `issue_number` (required)
+- Before any `mcp__github__*` call, check signatures via `api("mcp__github")`
+- Do not use `curl` for GitHub API — use MCP tools only
+- Do not pre-read files in the terminal if they are needed inside codemode — read them via `tools.read()` directly in the script
