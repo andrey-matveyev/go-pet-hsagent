@@ -2,7 +2,10 @@ package main
 
 import (
 	"fmt"
+	"net"
+	"os"
 	"regexp"
+	"strconv"
 )
 
 type config struct {
@@ -18,14 +21,14 @@ type config struct {
 		ScheduleTime         string `toml:"schedule_time"`
 	} `toml:"backup"`
 	Monitoring struct {
-		Battery    int     `toml:"battery"`
-		Cpu        int     `toml:"cpu"`
-		Disk       int     `toml:"disk"`
-		NeedReboot int     `toml:"need_reboot"`
+		Battery    int `toml:"battery"`
+		Cpu        int `toml:"cpu"`
+		Disk       int `toml:"disk"`
+		NeedReboot int `toml:"need_reboot"`
 	} `toml:"monitoring"`
 	Limits struct {
-		CpuMaxTemperature   float64 `toml:"cpu_max_temperature"`
-		DiskMinFreePercent  float64 `toml:"disk_min_free_percent"`
+		CpuMaxTemperature  float64 `toml:"cpu_max_temperature"`
+		DiskMinFreePercent float64 `toml:"disk_min_free_percent"`
 	} `toml:"limits"`
 }
 
@@ -37,9 +40,36 @@ var (
 // Validate проверяет все критические поля конфига агента.
 // Возвращает понятную ошибку при первом же невалидном значении.
 func (c *config) Validate() error {
+	if c.Listener.ListenAddress == "" {
+		return fmt.Errorf("listener.listen_address не может быть пустым")
+	}
+	host, port, err := net.SplitHostPort(c.Listener.ListenAddress)
+	if err != nil {
+		return fmt.Errorf("listener.listen_address не является валидным host:port: %s: %w", c.Listener.ListenAddress, err)
+	}
+	if host == "" {
+		return fmt.Errorf("listener.listen_address хост не может быть пустым")
+	}
+	if _, err := strconv.Atoi(port); err != nil {
+		return fmt.Errorf("listener.listen_address порт должен быть числом, got %q", port)
+	}
+
 	if c.Backup.SourceDirectory == "" {
 		return fmt.Errorf("backup.source_directory не может быть пустым")
 	}
+	info, err := os.Stat(c.Backup.SourceDirectory)
+	if err != nil {
+		return fmt.Errorf("backup.source_directory не существует: %s: %w", c.Backup.SourceDirectory, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("backup.source_directory не является директорией: %s", c.Backup.SourceDirectory)
+	}
+	if f, err := os.Open(c.Backup.SourceDirectory); err != nil {
+		return fmt.Errorf("backup.source_directory недоступна для чтения: %s: %w", c.Backup.SourceDirectory, err)
+	} else {
+		f.Close()
+	}
+
 	if c.Backup.TargetMountPoint == "" {
 		return fmt.Errorf("backup.target_mount_point не может быть пустым")
 	}
