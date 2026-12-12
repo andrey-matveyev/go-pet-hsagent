@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -56,6 +57,10 @@ func main() {
 		os.Exit(1)
 	}
 
+	// 🛡️ FAIL FAST: проверяем обязательные параметры перед запуском бота.
+	// Bot отказывается стартовать с понятной ошибкой, если токен или chat ID отсутствуют/некорректны.
+	validateBotConfig(cfg)
+
 	// 1. Создаем контекст, который отменится при SIGINT (Ctrl+C) или SIGTERM (docker stop)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -97,4 +102,24 @@ func main() {
 
 	// Небольшая задержка перед завершением процесса main для гарантии сброса файла очереди на диск
 	time.Sleep(500 * time.Millisecond)
+}
+
+// botTokenRe — базовая проверка формата токена Telegram-бота: bot<id>:<hash>
+var botTokenRe = regexp.MustCompile(`^bot[0-9]+:.+$`)
+
+// validateBotConfig проверяет обязательные параметры конфигурации бота
+// и завершает работу, если они отсутствуют или некорректны.
+func validateBotConfig(cfg *core.BotConfig) {
+	if cfg.TgBotToken == "" {
+		slog.Error("TG_TOKEN is not set: bot cannot start without a Telegram bot token")
+		os.Exit(1)
+	}
+	if !botTokenRe.MatchString(cfg.TgBotToken) {
+		slog.Error("TG_TOKEN has invalid format", "token", cfg.TgBotToken, "expected", "bot<id>:<hash>")
+		os.Exit(1)
+	}
+	if cfg.ChatID == 0 {
+		slog.Error("TG_CHAT_ID is not set or invalid: bot cannot start without a valid target chat ID")
+		os.Exit(1)
+	}
 }
