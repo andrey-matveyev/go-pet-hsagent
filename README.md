@@ -78,6 +78,30 @@ Battery - full (100%)
 2026-12-11T08:25:47Z
 ```
 
+## Config Reload (SIGHUP)
+
+The agent can reload its configuration (`agent/config.toml`) **without restart**.
+
+After editing `config.toml` (e.g., changing monitoring intervals or thresholds), send `SIGHUP` to the agent process:
+
+```bash
+kill -HUP <pid_agenta>
+```
+
+Or, if the agent runs under systemd:
+
+```bash
+systemctl reload hsagent
+```
+
+The agent will re-parse `config.toml`, validate it, and apply new values on the fly. You should see in the agent logs:
+
+```
+"config reloaded successfully via SIGHUP"
+```
+
+If the new config is invalid, the agent keeps the previous configuration and logs an error — no restart is required.
+
 ## Features
 
 - Monitoring of battery, CPU temperature, core load, RAM, swap, disks, and uptime
@@ -126,6 +150,8 @@ Full architecture: [`.dev/docs/architecture.md`](.dev/docs/architecture.md)
 |-----------|-------------|--------------|
 | Agent | Ubuntu, systemd | [`.dev/docs/deploy_agent.md`](.dev/docs/deploy_agent.md) |
 | Bot | Docker, CasaOS | [`.dev/docs/deploy_bot.md`](.dev/docs/deploy_bot.md) |
+
+> **Tip:** Use `systemctl reload hsagent` to apply config changes without restarting the agent service.
 
 ## Telegram Bot Commands
 

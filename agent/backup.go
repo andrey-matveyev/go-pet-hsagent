@@ -20,7 +20,7 @@ func (s *server) startSchedulerLoop(ctx context.Context) {
 		}
 
 		now := time.Now()
-		if strings.EqualFold(now.Weekday().String(), s.cfg.Backup.ScheduleWeekday) && now.Format("15:04") == s.cfg.Backup.ScheduleTime {
+		if strings.EqualFold(now.Weekday().String(), s.cfg.Load().Backup.ScheduleWeekday) && now.Format("15:04") == s.cfg.Load().Backup.ScheduleTime {
 			s.runBackupRoutine()
 			select {
 			case <-ctx.Done():
@@ -67,14 +67,14 @@ func (s *server) runBackupRoutine() {
 
 	var logBuilder strings.Builder
 
-	rawDev, err := s.sysRunner.RunCmdWithContext(globalCtx, "blkid", "-c", "/dev/null", "-U", s.cfg.Backup.TargetFilesystemUUID)
+	rawDev, err := s.sysRunner.RunCmdWithContext(globalCtx, "blkid", "-c", "/dev/null", "-U", s.cfg.Load().Backup.TargetFilesystemUUID)
 	discDev := strings.TrimSpace(rawDev)
 
 	if err != nil || discDev == "" || strings.Contains(discDev, "exit status") {
 		logBuilder.WriteString("Disk not detected. Restarting USB 3.0 power (xhci_hcd)...\n")
 
-		if _, err := s.setXHCIBind(s.cfg.Backup.TargetXhciPCI, false, globalCtx); err != nil {
-			slog.Warn("failed to unbind USB backup port", "pci", s.cfg.Backup.TargetXhciPCI, "error", err)
+		if _, err := s.setXHCIBind(s.cfg.Load().Backup.TargetXhciPCI, false, globalCtx); err != nil {
+			slog.Warn("failed to unbind USB backup port", "pci", s.cfg.Load().Backup.TargetXhciPCI, "error", err)
 		}
 
 		select {
@@ -84,8 +84,8 @@ func (s *server) runBackupRoutine() {
 			return
 		}
 
-		if _, err := s.setXHCIBind(s.cfg.Backup.TargetXhciPCI, true, globalCtx); err != nil {
-			slog.Warn("failed to bind USB backup port", "pci", s.cfg.Backup.TargetXhciPCI, "error", err)
+		if _, err := s.setXHCIBind(s.cfg.Load().Backup.TargetXhciPCI, true, globalCtx); err != nil {
+			slog.Warn("failed to bind USB backup port", "pci", s.cfg.Load().Backup.TargetXhciPCI, "error", err)
 		}
 
 		select {
@@ -94,7 +94,7 @@ func (s *server) runBackupRoutine() {
 			return
 		}
 
-		rawDev, err = s.sysRunner.RunCmdWithContext(globalCtx, "blkid", "-c", "/dev/null", "-U", s.cfg.Backup.TargetFilesystemUUID)
+		rawDev, err = s.sysRunner.RunCmdWithContext(globalCtx, "blkid", "-c", "/dev/null", "-U", s.cfg.Load().Backup.TargetFilesystemUUID)
 		discDev = strings.TrimSpace(rawDev)
 	}
 
@@ -103,21 +103,21 @@ func (s *server) runBackupRoutine() {
 		return
 	}
 
-	if _, err := s.sysRunner.RunCmdWithContext(globalCtx, "mkdir", "-p", s.cfg.Backup.TargetMountPoint); err != nil {
+	if _, err := s.sysRunner.RunCmdWithContext(globalCtx, "mkdir", "-p", s.cfg.Load().Backup.TargetMountPoint); err != nil {
 		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: fmt.Sprintf("Error creating mount point: %v", err)}
 		return
 	}
 
-	mountCheck, err := s.sysRunner.RunCmdWithContext(globalCtx, "findmnt", "-M", s.cfg.Backup.TargetMountPoint)
+	mountCheck, err := s.sysRunner.RunCmdWithContext(globalCtx, "findmnt", "-M", s.cfg.Load().Backup.TargetMountPoint)
 	if err != nil || strings.TrimSpace(mountCheck) == "" {
-		_, err = s.sysRunner.RunCmdWithContext(globalCtx, "mount", discDev, s.cfg.Backup.TargetMountPoint)
+		_, err = s.sysRunner.RunCmdWithContext(globalCtx, "mount", discDev, s.cfg.Load().Backup.TargetMountPoint)
 		if err != nil {
 			s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: fmt.Sprintf("Error mounting: %v", err)}
 			return
 		}
 	}
 
-	realTargetDev, err := s.sysRunner.RunCmdWithContext(globalCtx, "findmnt", "-n", "-o", "SOURCE", "-M", s.cfg.Backup.TargetMountPoint)
+	realTargetDev, err := s.sysRunner.RunCmdWithContext(globalCtx, "findmnt", "-n", "-o", "SOURCE", "-M", s.cfg.Load().Backup.TargetMountPoint)
 	if err != nil || !strings.Contains(strings.TrimSpace(realTargetDev), discDev) {
 		s.eventChan <- &pb.StreamEventsResponse{
 			Type:    "backup_status",
@@ -128,8 +128,8 @@ func (s *server) runBackupRoutine() {
 
 	logBuilder.WriteString("Starting rsync synchronization...\n")
 
-	sourceDir := filepath.Clean(s.cfg.Backup.SourceDirectory) + "/"
-	targetDir := filepath.Clean(s.cfg.Backup.TargetMountPoint) + "/"
+	sourceDir := filepath.Clean(s.cfg.Load().Backup.SourceDirectory) + "/"
+	targetDir := filepath.Clean(s.cfg.Load().Backup.TargetMountPoint) + "/"
 
 	rsyncOut, rsyncErr := s.sysRunner.RunCmdWithContext(globalCtx, "rsync", "-aHAX", "--delete", sourceDir, targetDir)
 	logBuilder.WriteString(rsyncOut + "\n")
@@ -138,7 +138,7 @@ func (s *server) runBackupRoutine() {
 		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: fmt.Sprintf("Error executing rsync (or timeout):\n%s", logBuilder.String())}
 	}
 
-	_, _ = s.sysRunner.RunCmdWithContext(context.Background(), "umount", "-l", s.cfg.Backup.TargetMountPoint)
+	_, _ = s.sysRunner.RunCmdWithContext(context.Background(), "umount", "-l", s.cfg.Load().Backup.TargetMountPoint)
 
 	diskBase := getBaseDevice(discDev)
 	if diskBase != "" {
