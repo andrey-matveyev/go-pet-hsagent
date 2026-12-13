@@ -115,7 +115,7 @@ func validateBotConfig(cfg *core.BotConfig) {
 		os.Exit(1)
 	}
 	if !botTokenRe.MatchString(cfg.TgBotToken) {
-		slog.Error("TG_TOKEN has invalid format", "token", cfg.TgBotToken, "expected", "<bot_id>:<hash>")
+		slog.Error("TG_TOKEN has invalid format", "expected", "<bot_id>:<hash>")
 		os.Exit(1)
 	}
 	if cfg.ChatID == 0 {
