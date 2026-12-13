@@ -73,7 +73,7 @@ type BatteryTask struct {
 func (t *BatteryTask) Name() string { return "battery" }
 
 func (t *BatteryTask) Interval() time.Duration {
-	interval := time.Duration(t.s.cfg.Monitoring.Battery) * time.Minute
+	interval := time.Duration(t.s.cfg.Load().Monitoring.Battery) * time.Minute
 	if interval <= 0 {
 		interval = 5 * time.Minute
 	}
@@ -114,14 +114,14 @@ func (t *BatteryTask) Check(ctx context.Context) (bool, string, error) {
 // --- CPU Task ---
 
 type CPUTask struct {
-	s      *server
+	s       *server
 	alerted bool
 }
 
 func (t *CPUTask) Name() string { return "cpu" }
 
 func (t *CPUTask) Interval() time.Duration {
-	interval := time.Duration(t.s.cfg.Monitoring.Cpu) * time.Minute
+	interval := time.Duration(t.s.cfg.Load().Monitoring.Cpu) * time.Minute
 	if interval <= 0 {
 		interval = 2 * time.Minute
 	}
@@ -136,7 +136,7 @@ func (t *CPUTask) Check(ctx context.Context) (bool, string, error) {
 		return false, "", err
 	}
 
-	threshold := t.s.cfg.Limits.CpuMaxTemperature
+	threshold := t.s.cfg.Load().Limits.CpuMaxTemperature
 
 	if temp > threshold {
 		if !t.alerted {
@@ -157,14 +157,14 @@ func (t *CPUTask) Check(ctx context.Context) (bool, string, error) {
 // --- Disk Task ---
 
 type DiskTask struct {
-	s          *server
+	s           *server
 	diskAlerted map[string]bool
 }
 
 func (t *DiskTask) Name() string { return "disk" }
 
 func (t *DiskTask) Interval() time.Duration {
-	interval := time.Duration(t.s.cfg.Monitoring.Disk) * time.Minute
+	interval := time.Duration(t.s.cfg.Load().Monitoring.Disk) * time.Minute
 	if interval <= 0 {
 		interval = 10 * time.Minute
 	}
@@ -176,7 +176,7 @@ func (t *DiskTask) Hysteresis() float64 { return 5.0 }
 func (t *DiskTask) Check(ctx context.Context) (bool, string, error) {
 	paths := map[string]string{
 		"System SSD":      "/",
-		"Immich Storages": t.s.cfg.Backup.SourceDirectory,
+		"Immich Storages": t.s.cfg.Load().Backup.SourceDirectory,
 	}
 
 	for name, path := range paths {
@@ -186,13 +186,13 @@ func (t *DiskTask) Check(ctx context.Context) (bool, string, error) {
 		}
 
 		isAlerted := t.diskAlerted[name]
-		if disk.FreePct < t.s.cfg.Limits.DiskMinFreePercent {
+		if disk.FreePct < t.s.cfg.Load().Limits.DiskMinFreePercent {
 			if !isAlerted {
 				t.diskAlerted[name] = true
 				return true, fmt.Sprintf("Low disk space on [%s] (%s): %.1f%% free", name, path, disk.FreePct), nil
 			}
 		} else {
-			if isAlerted && disk.FreePct > t.s.cfg.Limits.DiskMinFreePercent+t.Hysteresis() {
+			if isAlerted && disk.FreePct > t.s.cfg.Load().Limits.DiskMinFreePercent+t.Hysteresis() {
 				t.diskAlerted[name] = false
 				return true, fmt.Sprintf("Disk space [%s] restored: %.1f%% free", name, disk.FreePct), nil
 			}
@@ -205,14 +205,14 @@ func (t *DiskTask) Check(ctx context.Context) (bool, string, error) {
 // --- Reboot Task ---
 
 type RebootTask struct {
-	s      *server
+	s       *server
 	alerted bool
 }
 
 func (t *RebootTask) Name() string { return "reboot_required" }
 
 func (t *RebootTask) Interval() time.Duration {
-	interval := time.Duration(t.s.cfg.Monitoring.NeedReboot) * time.Minute
+	interval := time.Duration(t.s.cfg.Load().Monitoring.NeedReboot) * time.Minute
 	if interval == 0 {
 		interval = time.Hour
 	}

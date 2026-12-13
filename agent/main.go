@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -81,8 +82,11 @@ func main() {
 		grpc.ChainUnaryInterceptor(traceIDUnaryInterceptor),
 		grpc.ChainStreamInterceptor(traceIDStreamInterceptor),
 	)
+	cfgPtr := new(atomic.Pointer[config])
+	cfgPtr.Store(&cfg)
+
 	srv := &server{
-		cfg:          &cfg,
+		cfg:          cfgPtr,
 		eventChan:    make(chan *pb.StreamEventsResponse, 20),
 		sysRunner:    &DefaultSystemRunner{}, // Передаем дефолтную реализацию
 		cpuReader:    &system.LinuxCPUStatReader{},
@@ -129,6 +133,31 @@ func main() {
 		}
 	}()
 
+	// SIGHUP handler: reload config.toml on signal and atomically swap the config pointer.
+	sighupChan := make(chan os.Signal, 1)
+	signal.Notify(sighupChan, syscall.SIGHUP)
+	go func() {
+		for {
+			select {
+			case <-shutdownCtx.Done():
+				signal.Stop(sighupChan)
+				return
+			case <-sighupChan:
+				var newCfg config
+				if _, err := toml.DecodeFile("config.toml", &newCfg); err != nil {
+					slog.Error("failed to reload config.toml", "error", err)
+					continue
+				}
+				if err := newCfg.Validate(); err != nil {
+					slog.Error("config validation failed on reload", "error", err)
+					continue
+				}
+				srv.cfg.Store(&newCfg)
+				slog.Info("config reloaded successfully via SIGHUP")
+			}
+		}
+	}()
+
 	// Отключение питания USB-порта бэкапа выполняется в фоне с повторными попытками,
 	// чтобы временная недоступность USB-контроллера не блокировала запуск агента.
 	go func() {
@@ -144,16 +173,16 @@ func main() {
 		var backoff time.Duration = 2 * time.Second
 
 		for attempt := 1; attempt <= maxAttempts; attempt++ {
-			if _, err := srv.setXHCIBind(srv.cfg.Backup.TargetXhciPCI, false, ctx); err != nil {
+			if _, err := srv.setXHCIBind(srv.cfg.Load().Backup.TargetXhciPCI, false, ctx); err != nil {
 				slog.Warn("failed to unbind USB backup port",
-					"pci", srv.cfg.Backup.TargetXhciPCI,
+					"pci", srv.cfg.Load().Backup.TargetXhciPCI,
 					"attempt", attempt,
 					"max_attempts", maxAttempts,
 					"error", err,
 				)
 				if attempt == maxAttempts {
 					slog.Warn("USB backup port could not be unbound after max attempts; continuing without it",
-						"pci", srv.cfg.Backup.TargetXhciPCI)
+						"pci", srv.cfg.Load().Backup.TargetXhciPCI)
 					return
 				}
 				select {
@@ -164,7 +193,7 @@ func main() {
 				backoff *= 2
 				continue
 			}
-			slog.Info("USB backup port unbound", "pci", srv.cfg.Backup.TargetXhciPCI)
+			slog.Info("USB backup port unbound", "pci", srv.cfg.Load().Backup.TargetXhciPCI)
 			return
 		}
 	}()

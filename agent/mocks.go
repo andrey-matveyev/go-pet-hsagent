@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -91,15 +92,18 @@ func setupTestServer(mock *MockSystemRunner) *server {
 	cfg.Backup.TargetXhciPCI = "0000:00:14.0"
 	cfg.Backup.ScheduleTime = "03:00"
 
+	cfgPtr := new(atomic.Pointer[config])
+	cfgPtr.Store(cfg)
+
 	return &server{
-		cfg:           cfg,
-		eventChan:     make(chan *pb.StreamEventsResponse, 100),
-		sysRunner:     mock,
-		cpuReader:     &system.LinuxCPUStatReader{},
-		memReader:     &system.LinuxMemInfoReader{},
-		uptimeReader:  &system.LinuxUptimeReader{},
-		diskDetector:  &system.LinuxDiskTypeDetector{},
-		dmiReader:     &system.LinuxDMIReader{},
+		cfg:          cfgPtr,
+		eventChan:    make(chan *pb.StreamEventsResponse, 100),
+		sysRunner:    mock,
+		cpuReader:    &system.LinuxCPUStatReader{},
+		memReader:    &system.LinuxMemInfoReader{},
+		uptimeReader: &system.LinuxUptimeReader{},
+		diskDetector: &system.LinuxDiskTypeDetector{},
+		dmiReader:    &system.LinuxDMIReader{},
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go-pet-hsagent/internal/system"
@@ -15,16 +16,16 @@ import (
 
 type server struct {
 	pb.UnimplementedMonitorServiceServer
-	cfg           *config
-	eventChan     chan *pb.StreamEventsResponse
-	mu            sync.Mutex
-	isRunning     bool
-	sysRunner     SystemRunner
-	cpuReader     system.CPUStatReader
-	memReader     system.MemInfoReader
-	uptimeReader  system.UptimeReader
-	diskDetector  system.DiskTypeDetector
-	dmiReader     system.DMIReader
+	cfg          *atomic.Pointer[config]
+	eventChan    chan *pb.StreamEventsResponse
+	mu           sync.Mutex
+	isRunning    bool
+	sysRunner    SystemRunner
+	cpuReader    system.CPUStatReader
+	memReader    system.MemInfoReader
+	uptimeReader system.UptimeReader
+	diskDetector system.DiskTypeDetector
+	dmiReader    system.DMIReader
 }
 
 // GetSystemStatus возвращает текущий статус системы (батарея, CPU, диск, память, аптайм и т.д.)
@@ -32,7 +33,7 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 	bCap, bStat, _ := s.getBatteryInfo()
 	cpuTemp, _ := s.getCpuTemperature()
 	sysDisk, _ := s.getDiskStat("/")
-	storageDisk, _ := s.getDiskStat(s.cfg.Backup.SourceDirectory)
+	storageDisk, _ := s.getDiskStat(s.cfg.Load().Backup.SourceDirectory)
 
 	disks := []*pb.DiskUsage{}
 	if sysDisk != nil {
@@ -45,7 +46,7 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 	}
 	if storageDisk != nil {
 		disks = append(disks, &pb.DiskUsage{
-			Name:     s.diskDetector.DetectDiskType(s.cfg.Backup.SourceDirectory),
+			Name:     s.diskDetector.DetectDiskType(s.cfg.Load().Backup.SourceDirectory),
 			UsedGb:   storageDisk.UsedGB,
 			TotalGb:  storageDisk.TotalGB,
 			UsagePct: storageDisk.UsagePct,
