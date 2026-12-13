@@ -105,7 +105,7 @@ func main() {
 }
 
 // botTokenRe — базовая проверка формата токена Telegram-бота: bot<id>:<hash>
-var botTokenRe = regexp.MustCompile(`^bot[0-9]+:.+$`)
+var botTokenRe = regexp.MustCompile(`^[0-9]+:.+$`)
 
 // validateBotConfig проверяет обязательные параметры конфигурации бота
 // и завершает работу, если они отсутствуют или некорректны.
@@ -115,7 +115,7 @@ func validateBotConfig(cfg *core.BotConfig) {
 		os.Exit(1)
 	}
 	if !botTokenRe.MatchString(cfg.TgBotToken) {
-		slog.Error("TG_TOKEN has invalid format", "token", cfg.TgBotToken, "expected", "bot<id>:<hash>")
+		slog.Error("TG_TOKEN has invalid format", "token", cfg.TgBotToken, "expected", "<bot_id>:<hash>")
 		os.Exit(1)
 	}
 	if cfg.ChatID == 0 {
