@@ -165,6 +165,32 @@ func (s *server) setXHCIBind(pciAddr string, bind bool, ctx context.Context) (st
 	return s.sysRunner.RunCmdWithContext(ctx, "sh", "-c", cmd)
 }
 
+// Shutdown выключает сервер (команда /shutdown)
+func (s *server) Shutdown(ctx context.Context, in *pb.ShutdownRequest) (*pb.ShutdownResponse, error) {
+	slog.Info("shutdown command received from Telegram", "trace_id", traceIDFromCtx(ctx))
+
+	s.mu.Lock()
+	if s.isRunning {
+		s.mu.Unlock()
+		return &pb.ShutdownResponse{
+			ResultMessage: "Shutdown cancelled: backup is currently running. Please try again later.",
+		}, nil
+	}
+	s.mu.Unlock()
+
+	go func() {
+		out, err := s.sysRunner.RunCmdWithContext(ctx, "/sbin/shutdown", "-h", "now", "Shutdown requested via Telegram Bot")
+		if err != nil {
+			slog.Error("shutdown error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
+		} else {
+			slog.Info("shutdown started", "trace_id", traceIDFromCtx(ctx), "output", out)
+		}
+	}()
+	return &pb.ShutdownResponse{
+		ResultMessage: "Server shutdown initiated immediately.",
+	}, nil
+}
+
 // Reboot инициирует перезагрузку сервера (команда /reboot)
 func (s *server) Reboot(ctx context.Context, in *pb.RebootRequest) (*pb.RebootResponse, error) {
 	slog.Info("reboot command received from Telegram", "trace_id", traceIDFromCtx(ctx))

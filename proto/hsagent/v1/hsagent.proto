@@ -12,6 +12,7 @@ service MonitorService {
   rpc TestSystems(TestSystemsRequest) returns (TestSystemsResponse);
   rpc TriggerBackup(TriggerBackupRequest) returns (TriggerBackupResponse);
   rpc Reboot(RebootRequest) returns (RebootResponse);
+  rpc Shutdown(ShutdownRequest) returns (ShutdownResponse);
 }
 
 // === Request / Response для GetBatteryStatus ===
@@ -75,5 +76,12 @@ message TriggerBackupResponse {
 message RebootRequest {}
 
 message RebootResponse {
+  string result_message = 1;
+}
+
+// === Request / Response для Shutdown ===
+message ShutdownRequest {}
+
+message ShutdownResponse {
   string result_message = 1;
 }
