@@ -78,6 +78,31 @@ func HandleCallbackQuery(ctx context.Context, client pb.MonitorServiceClient, bo
 			slog.Warn("failed to send reboot cancellation response", "error", err)
 		}
 
+	case "shutdown_confirm":
+		_, err := client.Shutdown(ctx, &pb.ShutdownRequest{})
+		if err != nil {
+			slog.Error("gRPC shutdown error", "error", err)
+			msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp(fmt.Sprintf("Error initiating shutdown: %v", err)))
+			msg.ParseMode = "Markdown"
+			if _, sendErr := bot.Send(msg); sendErr != nil {
+				slog.Warn("failed to send shutdown error response", "error", sendErr)
+			}
+			return
+		}
+
+		msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp("Server shutdown initiated."))
+		msg.ParseMode = "Markdown"
+		if _, err := bot.Send(msg); err != nil {
+			slog.Warn("failed to send shutdown confirmation response", "error", err)
+		}
+
+	case "shutdown_cancel":
+		msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp("Shutdown cancelled."))
+		msg.ParseMode = "Markdown"
+		if _, err := bot.Send(msg); err != nil {
+			slog.Warn("failed to send shutdown cancellation response", "error", err)
+		}
+
 	default:
 		slog.Warn("unknown callback data", "data", cq.Data)
 	}
@@ -480,12 +505,28 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 		}
 		return
 
+	case "shutdown":
+		keyboard := tgbotapi.NewInlineKeyboardMarkup(
+			tgbotapi.NewInlineKeyboardRow(
+				tgbotapi.NewInlineKeyboardButtonData("Yes", "shutdown_confirm"),
+				tgbotapi.NewInlineKeyboardButtonData("No", "shutdown_cancel"),
+			),
+		)
+		shutdownMsg := tgbotapi.NewMessage(chatID, withTimestamp("Are you sure you want to shutdown the server?"))
+		shutdownMsg.ReplyMarkup = keyboard
+		shutdownMsg.ParseMode = "Markdown"
+		if _, err := bot.Send(shutdownMsg); err != nil {
+			slog.Warn("failed to send shutdown confirmation", "error", err)
+		}
+		return
+
 	case "help":
 		text = "**Supported commands:**\n\n" +
 			"/status — Get battery status, CPU temperature, CPU usage per core, memory, disk usage, and uptime\n" +
 			"/test — Run forced system self-test\n" +
 			"/backup — Trigger forced storage backup\n" +
-			"/reboot — Reboot the server (requires confirmation)\n"
+			"/reboot — Reboot the server (requires confirmation)\n" +
+			"/shutdown — Shutdown the server (requires confirmation)\n"
 
 	default:
 		text = "**Unknown command.**\n\n" +
@@ -493,7 +534,8 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 			"/status — Get battery status, CPU temperature, CPU usage per core, memory, and disk usage\n" +
 			"/test — Run forced system self-test\n" +
 			"/backup — Trigger forced storage backup\n" +
-			"/reboot — Reboot the server (requires confirmation)\n"
+			"/reboot — Reboot the server (requires confirmation)\n" +
+			"/shutdown — Shutdown the server (requires confirmation)\n"
 	}
 
 	if text != "" {
