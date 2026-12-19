@@ -244,22 +244,14 @@ func (s *server) Update(ctx context.Context, in *pb.UpdateRequest) (*pb.UpdateRe
 				Type:    "update",
 				Message: fmt.Sprintf("System update failed:\n%s", out),
 			}
-			select {
-			case s.eventChan <- event:
-			default:
-				slog.Warn("update error event dropped: event channel full", "trace_id", traceID)
-			}
+			sendEvent(s, event, traceID, "update error")
 		} else {
 			slog.Info("update completed", "trace_id", traceID, "output", out)
 			event := &pb.StreamEventsResponse{
 				Type:    "update",
 				Message: fmt.Sprintf("System update completed successfully.\n%s", out),
 			}
-			select {
-			case s.eventChan <- event:
-			default:
-				slog.Warn("update success event dropped: event channel full", "trace_id", traceID)
-			}
+			sendEvent(s, event, traceID, "update success")
 		}
 	}()
 	return &pb.UpdateResponse{
@@ -288,25 +280,30 @@ func (s *server) Clean(ctx context.Context, in *pb.CleanRequest) (*pb.CleanRespo
 				Type:    "clean",
 				Message: fmt.Sprintf("System clean failed:\n%s", out),
 			}
-			select {
-			case s.eventChan <- event:
-			default:
-				slog.Warn("clean error event dropped: event channel full", "trace_id", traceIDFromCtx(ctx))
-			}
+			sendEvent(s, event, traceIDFromCtx(ctx), "clean error")
 		} else {
 			slog.Info("clean completed", "trace_id", traceIDFromCtx(ctx), "output", out)
 			event := &pb.StreamEventsResponse{
 				Type:    "clean",
 				Message: fmt.Sprintf("System clean completed successfully:\n%s", out),
 			}
-			select {
-			case s.eventChan <- event:
-			default:
-				slog.Warn("clean success event dropped: event channel full", "trace_id", traceIDFromCtx(ctx))
-			}
+			sendEvent(s, event, traceIDFromCtx(ctx), "clean success")
 		}
 	}()
 	return &pb.CleanResponse{
 		ResultMessage: "System clean initiated: removing unused packages and cleaning apt cache.",
 	}, nil
+}
+
+// sendEvent отправляет событие в eventChan с блокировкой и таймаутом.
+// Если канал переполнен, ждёт до 10 секунд, чтобы не потерять важное
+// уведомление (например, о завершении обновления или очистки).
+func sendEvent(s *server, event *pb.StreamEventsResponse, traceID string, label string) {
+	select {
+	case s.eventChan <- event:
+	case <-time.After(10 * time.Second):
+		slog.Warn("event send timed out: event channel full", "trace_id", traceID, "label", label)
+	case <-s.agentCtx.Done():
+		slog.Warn("event send cancelled: agent shutting down", "trace_id", traceID, "label", label)
+	}
 }
