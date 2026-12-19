@@ -161,6 +161,9 @@ Full architecture: [`.dev/docs/architecture.md`](.dev/docs/architecture.md)
 | `/test` | Forced system self-test |
 | `/backup` | Trigger storage backup |
 | `/reboot` | Reboot the server (requires confirmation via buttons) |
+| `/shutdown` | Shutdown the server (requires confirmation via buttons) |
+| `/update` | Update the system (requires confirmation via buttons) |
+| `/clean` | Remove unused packages and clean apt cache (requires confirmation via buttons) |
 | `/help` | List of supported commands |
 
 ## Project Structure
