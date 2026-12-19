@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -247,9 +248,14 @@ func (s *server) Update(ctx context.Context, in *pb.UpdateRequest) (*pb.UpdateRe
 			sendEvent(s, event, traceID, "update error")
 		} else {
 			slog.Info("update completed", "trace_id", traceID, "output", out)
+			summary := extractAptSummary(out)
+			msg := "System update completed successfully."
+			if summary != "" {
+				msg += fmt.Sprintf("\n%s", summary)
+			}
 			event := &pb.StreamEventsResponse{
 				Type:    "update",
-				Message: fmt.Sprintf("System update completed successfully.\n%s", out),
+				Message: msg,
 			}
 			sendEvent(s, event, traceID, "update success")
 		}
@@ -283,9 +289,14 @@ func (s *server) Clean(ctx context.Context, in *pb.CleanRequest) (*pb.CleanRespo
 			sendEvent(s, event, traceIDFromCtx(ctx), "clean error")
 		} else {
 			slog.Info("clean completed", "trace_id", traceIDFromCtx(ctx), "output", out)
+			summary := extractAptSummary(out)
+			msg := "System clean completed successfully."
+			if summary != "" {
+				msg += fmt.Sprintf("\n%s", summary)
+			}
 			event := &pb.StreamEventsResponse{
 				Type:    "clean",
-				Message: fmt.Sprintf("System clean completed successfully:\n%s", out),
+				Message: msg,
 			}
 			sendEvent(s, event, traceIDFromCtx(ctx), "clean success")
 		}
@@ -293,6 +304,13 @@ func (s *server) Clean(ctx context.Context, in *pb.CleanRequest) (*pb.CleanRespo
 	return &pb.CleanResponse{
 		ResultMessage: "System clean initiated.",
 	}, nil
+}
+
+// extractAptSummary извлекает итоговую строку из вывода apt (например, "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.").
+// Если сводка не найдена, возвращает пустую строку.
+func extractAptSummary(out string) string {
+	re := regexp.MustCompile(`\d+ upgraded, \d+ newly installed, \d+ to remove and \d+ not upgraded\.?`)
+	return re.FindString(out)
 }
 
 // sendEvent отправляет событие в eventChan с блокировкой и таймаутом.
