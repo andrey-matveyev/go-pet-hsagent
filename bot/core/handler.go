@@ -619,7 +619,8 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 			"/reboot — Reboot the server (requires confirmation)\n" +
 			"/shutdown — Shutdown the server (requires confirmation)\n" +
 			"/update — Update the system (requires confirmation)\n" +
-			"/clean — Remove unused packages and clean apt cache (requires confirmation)\n"
+			"/clean — Remove unused packages and clean apt cache (requires confirmation)\n" +
+			"/help — Show this help message\n"
 	}
 
 	if text != "" {
