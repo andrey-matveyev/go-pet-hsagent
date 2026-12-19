@@ -230,12 +230,32 @@ func (s *server) Update(ctx context.Context, in *pb.UpdateRequest) (*pb.UpdateRe
 	}
 	s.mu.Unlock()
 
+	traceID := traceIDFromCtx(ctx)
+
 	go func() {
-		out, err := s.sysRunner.RunCmdWithContext(context.Background(), "apt-get", "update", "&&", "apt-get", "upgrade", "-y")
+		out, err := s.sysRunner.RunCmdWithContext(context.Background(), "sh", "-c", "apt-get update && apt-get upgrade -y")
 		if err != nil {
-			slog.Error("update error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
+			slog.Error("update error", "trace_id", traceID, "error", err, "output", out)
+			event := &pb.StreamEventsResponse{
+				Type:    "update",
+				Message: fmt.Sprintf("❌ System update failed:\n%s", out),
+			}
+			select {
+			case s.eventChan <- event:
+			default:
+				slog.Warn("update error event dropped: event channel full", "trace_id", traceID)
+			}
 		} else {
-			slog.Info("update started", "trace_id", traceIDFromCtx(ctx), "output", out)
+			slog.Info("update completed", "trace_id", traceID, "output", out)
+			event := &pb.StreamEventsResponse{
+				Type:    "update",
+				Message: fmt.Sprintf("✅ System update completed successfully.\n%s", out),
+			}
+			select {
+			case s.eventChan <- event:
+			default:
+				slog.Warn("update success event dropped: event channel full", "trace_id", traceID)
+			}
 		}
 	}()
 	return &pb.UpdateResponse{
