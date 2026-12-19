@@ -238,7 +238,7 @@ func (s *server) Update(ctx context.Context, in *pb.UpdateRequest) (*pb.UpdateRe
 			slog.Error("update error", "trace_id", traceID, "error", err, "output", out)
 			event := &pb.StreamEventsResponse{
 				Type:    "update",
-				Message: fmt.Sprintf("❌ System update failed:\n%s", out),
+				Message: fmt.Sprintf("System update failed:\n%s", out),
 			}
 			select {
 			case s.eventChan <- event:
@@ -249,7 +249,7 @@ func (s *server) Update(ctx context.Context, in *pb.UpdateRequest) (*pb.UpdateRe
 			slog.Info("update completed", "trace_id", traceID, "output", out)
 			event := &pb.StreamEventsResponse{
 				Type:    "update",
-				Message: fmt.Sprintf("✅ System update completed successfully.\n%s", out),
+				Message: fmt.Sprintf("System update completed successfully.\n%s", out),
 			}
 			select {
 			case s.eventChan <- event:
@@ -282,7 +282,7 @@ func (s *server) Clean(ctx context.Context, in *pb.CleanRequest) (*pb.CleanRespo
 			slog.Error("clean error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
 			event := &pb.StreamEventsResponse{
 				Type:    "clean",
-				Message: fmt.Sprintf("❌ System clean failed:\n%s", out),
+				Message: fmt.Sprintf("System clean failed:\n%s", out),
 			}
 			select {
 			case s.eventChan <- event:
@@ -293,7 +293,7 @@ func (s *server) Clean(ctx context.Context, in *pb.CleanRequest) (*pb.CleanRespo
 			slog.Info("clean completed", "trace_id", traceIDFromCtx(ctx), "output", out)
 			event := &pb.StreamEventsResponse{
 				Type:    "clean",
-				Message: fmt.Sprintf("✅ System clean completed successfully:\n%s", out),
+				Message: fmt.Sprintf("System clean completed successfully:\n%s", out),
 			}
 			select {
 			case s.eventChan <- event:
