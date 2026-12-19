@@ -144,7 +144,7 @@ func HandleCallbackQuery(ctx context.Context, client pb.MonitorServiceClient, bo
 			return
 		}
 
-		msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp("System clean initiated: removing unused packages and cleaning apt cache."))
+		msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp("System clean initiated."))
 		msg.ParseMode = "Markdown"
 		if _, err := bot.Send(msg); err != nil {
 			slog.Warn("failed to send clean confirmation response", "error", err)
