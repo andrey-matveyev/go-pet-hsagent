@@ -179,7 +179,7 @@ func (s *server) Shutdown(ctx context.Context, in *pb.ShutdownRequest) (*pb.Shut
 	s.mu.Unlock()
 
 	go func() {
-		out, err := s.sysRunner.RunCmdWithContext(ctx, "/sbin/shutdown", "-h", "now", "Shutdown requested via Telegram Bot")
+		out, err := s.sysRunner.RunCmdWithContext(context.Background(), "/sbin/shutdown", "-h", "now", "Shutdown requested via Telegram Bot")
 		if err != nil {
 			slog.Error("shutdown error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
 		} else {
@@ -205,7 +205,7 @@ func (s *server) Reboot(ctx context.Context, in *pb.RebootRequest) (*pb.RebootRe
 	s.mu.Unlock()
 
 	go func() {
-		out, err := s.sysRunner.RunCmdWithContext(ctx, "/sbin/shutdown", "-r", "now", "Reboot requested via Telegram Bot")
+		out, err := s.sysRunner.RunCmdWithContext(context.Background(), "/sbin/shutdown", "-r", "now", "Reboot requested via Telegram Bot")
 		if err != nil {
 			slog.Error("reboot error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
 		} else {
@@ -231,7 +231,7 @@ func (s *server) Update(ctx context.Context, in *pb.UpdateRequest) (*pb.UpdateRe
 	s.mu.Unlock()
 
 	go func() {
-		out, err := s.sysRunner.RunCmdWithContext(ctx, "apt-get", "update", "&&", "apt-get", "upgrade", "-y")
+		out, err := s.sysRunner.RunCmdWithContext(context.Background(), "apt-get", "update", "&&", "apt-get", "upgrade", "-y")
 		if err != nil {
 			slog.Error("update error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
 		} else {
@@ -257,7 +257,7 @@ func (s *server) Clean(ctx context.Context, in *pb.CleanRequest) (*pb.CleanRespo
 	s.mu.Unlock()
 
 	go func() {
-		out, err := s.sysRunner.RunCmdWithContext(ctx, "sh", "-c", "apt-get autoremove -y && apt-get clean")
+		out, err := s.sysRunner.RunCmdWithContext(context.Background(), "sh", "-c", "apt-get autoremove -y && apt-get clean")
 		if err != nil {
 			slog.Error("clean error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
 		} else {
