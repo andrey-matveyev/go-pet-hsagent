@@ -14,6 +14,7 @@ service MonitorService {
   rpc Reboot(RebootRequest) returns (RebootResponse);
   rpc Shutdown(ShutdownRequest) returns (ShutdownResponse);
   rpc Update(UpdateRequest) returns (UpdateResponse);
+  rpc Clean(CleanRequest) returns (CleanResponse);
 }
 
 // === Request / Response для GetBatteryStatus ===
@@ -91,5 +92,12 @@ message ShutdownResponse {
 message UpdateRequest {}
 
 message UpdateResponse {
+  string result_message = 1;
+}
+
+// === Request / Response для Clean ===
+message CleanRequest {}
+
+message CleanResponse {
   string result_message = 1;
 }

@@ -128,6 +128,31 @@ func HandleCallbackQuery(ctx context.Context, client pb.MonitorServiceClient, bo
 			slog.Warn("failed to send update cancellation response", "error", err)
 		}
 
+	case "clean_confirm":
+		_, err := client.Clean(ctx, &pb.CleanRequest{})
+		if err != nil {
+			slog.Error("gRPC clean error", "error", err)
+			msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp(fmt.Sprintf("Error initiating clean: %v", err)))
+			msg.ParseMode = "Markdown"
+			if _, sendErr := bot.Send(msg); sendErr != nil {
+				slog.Warn("failed to send clean error response", "error", sendErr)
+			}
+			return
+		}
+
+		msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp("System clean initiated: removing unused packages and cleaning apt cache."))
+		msg.ParseMode = "Markdown"
+		if _, err := bot.Send(msg); err != nil {
+			slog.Warn("failed to send clean confirmation response", "error", err)
+		}
+
+	case "clean_cancel":
+		msg := tgbotapi.NewMessage(cq.Message.Chat.ID, withTimestamp("Clean cancelled."))
+		msg.ParseMode = "Markdown"
+		if _, err := bot.Send(msg); err != nil {
+			slog.Warn("failed to send clean cancellation response", "error", err)
+		}
+
 	default:
 		slog.Warn("unknown callback data", "data", cq.Data)
 	}
@@ -560,6 +585,21 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 		}
 		return
 
+	case "clean":
+		keyboard := tgbotapi.NewInlineKeyboardMarkup(
+			tgbotapi.NewInlineKeyboardRow(
+				tgbotapi.NewInlineKeyboardButtonData("Yes", "clean_confirm"),
+				tgbotapi.NewInlineKeyboardButtonData("No", "clean_cancel"),
+			),
+		)
+		cleanMsg := tgbotapi.NewMessage(chatID, withTimestamp("Are you sure you want to clean the system (remove unused packages and clear apt cache)?"))
+		cleanMsg.ReplyMarkup = keyboard
+		cleanMsg.ParseMode = "Markdown"
+		if _, err := bot.Send(cleanMsg); err != nil {
+			slog.Warn("failed to send clean confirmation", "error", err)
+		}
+		return
+
 	case "help":
 		text = "**Supported commands:**\n\n" +
 			"/status — Get battery status, CPU temperature, CPU usage per core, memory, disk usage, and uptime\n" +
@@ -567,7 +607,8 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 			"/backup — Trigger forced storage backup\n" +
 			"/reboot — Reboot the server (requires confirmation)\n" +
 			"/shutdown — Shutdown the server (requires confirmation)\n" +
-			"/update — Update the system (requires confirmation)\n"
+			"/update — Update the system (requires confirmation)\n" +
+			"/clean — Remove unused packages and clean apt cache (requires confirmation)\n"
 
 	default:
 		text = "**Unknown command.**\n\n" +
@@ -577,7 +618,8 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 			"/backup — Trigger forced storage backup\n" +
 			"/reboot — Reboot the server (requires confirmation)\n" +
 			"/shutdown — Shutdown the server (requires confirmation)\n" +
-			"/update — Update the system (requires confirmation)\n"
+			"/update — Update the system (requires confirmation)\n" +
+			"/clean — Remove unused packages and clean apt cache (requires confirmation)\n"
 	}
 
 	if text != "" {

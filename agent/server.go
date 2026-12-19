@@ -242,3 +242,29 @@ func (s *server) Update(ctx context.Context, in *pb.UpdateRequest) (*pb.UpdateRe
 		ResultMessage: "System update initiated.",
 	}, nil
 }
+
+// Clean удаляет неиспользуемые пакеты и очищает кэш (команда /clean)
+func (s *server) Clean(ctx context.Context, in *pb.CleanRequest) (*pb.CleanResponse, error) {
+	slog.Info("clean command received from Telegram", "trace_id", traceIDFromCtx(ctx))
+
+	s.mu.Lock()
+	if s.isRunning {
+		s.mu.Unlock()
+		return &pb.CleanResponse{
+			ResultMessage: "Clean cancelled: backup is currently running. Please try again later.",
+		}, nil
+	}
+	s.mu.Unlock()
+
+	go func() {
+		out, err := s.sysRunner.RunCmdWithContext(ctx, "sh", "-c", "apt-get autoremove -y && apt-get clean")
+		if err != nil {
+			slog.Error("clean error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
+		} else {
+			slog.Info("clean started", "trace_id", traceIDFromCtx(ctx), "output", out)
+		}
+	}()
+	return &pb.CleanResponse{
+		ResultMessage: "System clean initiated: removing unused packages and cleaning apt cache.",
+	}, nil
+}
