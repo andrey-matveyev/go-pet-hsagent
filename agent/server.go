@@ -18,6 +18,7 @@ type server struct {
 	pb.UnimplementedMonitorServiceServer
 	cfg          *atomic.Pointer[config]
 	eventChan    chan *pb.StreamEventsResponse
+	agentCtx     context.Context // отменяется при остановке агента для завершения StreamEvents
 	mu           sync.Mutex
 	isRunning    bool
 	sysRunner    SystemRunner
@@ -104,6 +105,9 @@ func (s *server) StreamEvents(in *pb.StreamEventsRequest, stream pb.MonitorServi
 		select {
 		case <-stream.Context().Done():
 			slog.Info("client disconnected from event stream, ending goroutine", "trace_id", traceIDFromCtx(stream.Context()))
+			return nil
+		case <-s.agentCtx.Done():
+			slog.Info("agent shutting down, ending event stream", "trace_id", traceIDFromCtx(stream.Context()))
 			return nil
 		case event, ok := <-s.eventChan:
 			if !ok {

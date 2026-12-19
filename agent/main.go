@@ -85,9 +85,13 @@ func main() {
 	cfgPtr := new(atomic.Pointer[config])
 	cfgPtr.Store(&cfg)
 
+	// Контекст для отмены всех потоков, связанных с agent (StreamEvents и т.д.)
+	agentCtx, agentCancel := context.WithCancel(context.Background())
+
 	srv := &server{
 		cfg:          cfgPtr,
 		eventChan:    make(chan *pb.StreamEventsResponse, 20),
+		agentCtx:     agentCtx,
 		sysRunner:    &DefaultSystemRunner{}, // Передаем дефолтную реализацию
 		cpuReader:    &system.LinuxCPUStatReader{},
 		memReader:    &system.LinuxMemInfoReader{},
@@ -202,37 +206,38 @@ func main() {
 	<-shutdownCtx.Done()
 	slog.Info("shutdown signal received, starting graceful shutdown")
 
-	// 1. Остановка приёма новых gRPC соединений (в обработке остаются уже принятые запросы)
-	s.GracefulStop()
-	slog.Info("gRPC server stopped (GracefulStop)")
+	// 1. Сигнализируем всем StreamEvents-горутинам завершиться через отмену контекста
+	agentCancel()
+	slog.Info("shutdown signal sent to event streams")
 
-	// 2. Ожидание завершения выполняющегося бэкапа (с таймаутом, чтобы не зависать надолго)
-	backupShutdownTimeout := 30 * time.Second
-	deadline := time.Now().Add(backupShutdownTimeout)
-	for time.Now().Before(deadline) {
-		srv.mu.Lock()
-		running := srv.isRunning
-		srv.mu.Unlock()
-		if !running {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
+	// 2. Остановка gRPC сервера с таймаутом. Если GracefulStop не уложится,
+	//    форсируем остановку через Stop().
+	gracefulDone := make(chan struct{})
+	go func() {
+		s.GracefulStop()
+		close(gracefulDone)
+	}()
+	select {
+	case <-gracefulDone:
+		slog.Info("gRPC server stopped (GracefulStop)")
+	case <-time.After(10 * time.Second):
+		slog.Warn("gRPC GracefulStop timed out, forcing stop")
+		s.Stop()
+		<-gracefulDone
 	}
-	srv.mu.Lock()
-	if srv.isRunning {
-		slog.Warn("backup still running after timeout, proceeding with shutdown", "timeout", backupShutdownTimeout)
-	} else {
-		slog.Info("backup completed (or was not running)")
+
+	// 3. Ожидаем завершения всех циклов мониторинга с таймаутом
+	wgDone := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(wgDone)
+	}()
+	select {
+	case <-wgDone:
+		slog.Info("all monitoring loops stopped")
+	case <-time.After(10 * time.Second):
+		slog.Warn("monitoring loops did not stop in time")
 	}
-	srv.mu.Unlock()
-
-	// 3. Ожидаем завершения всех циклов мониторинга, чтобы никто не пытался писать в eventChan
-	wg.Wait()
-	slog.Info("all monitoring loops stopped")
-
-	// 4. Закрываем eventChan, чтобы разблокировать StreamEvents-горутины (бот)
-	close(srv.eventChan)
-	slog.Info("eventChan closed")
 
 	slog.Info("graceful shutdown completed")
 }
