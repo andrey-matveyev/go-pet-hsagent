@@ -90,7 +90,7 @@ func main() {
 
 	srv := &server{
 		cfg:          cfgPtr,
-		eventChan:    make(chan *pb.StreamEventsResponse, 20),
+		eventChan:    make(chan *pb.StreamEventsResponse, 100),
 		agentCtx:     agentCtx,
 		sysRunner:    &DefaultSystemRunner{}, // Передаем дефолтную реализацию
 		cpuReader:    &system.LinuxCPUStatReader{},
