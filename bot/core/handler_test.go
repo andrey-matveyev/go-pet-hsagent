@@ -72,6 +72,22 @@ func (m *MockMonitorClient) TriggerBackup(ctx context.Context, in *pb.TriggerBac
 	return &pb.TriggerBackupResponse{ResultMessage: "Backup Triggered!"}, nil
 }
 
+func (m *MockMonitorClient) Reboot(ctx context.Context, in *pb.RebootRequest, opts ...grpc.CallOption) (*pb.RebootResponse, error) {
+	return &pb.RebootResponse{ResultMessage: "Reboot initiated!"}, nil
+}
+
+func (m *MockMonitorClient) Shutdown(ctx context.Context, in *pb.ShutdownRequest, opts ...grpc.CallOption) (*pb.ShutdownResponse, error) {
+	return &pb.ShutdownResponse{ResultMessage: "Shutdown initiated!"}, nil
+}
+
+func (m *MockMonitorClient) Update(ctx context.Context, in *pb.UpdateRequest, opts ...grpc.CallOption) (*pb.UpdateResponse, error) {
+	return &pb.UpdateResponse{ResultMessage: "System update initiated!"}, nil
+}
+
+func (m *MockMonitorClient) Clean(ctx context.Context, in *pb.CleanRequest, opts ...grpc.CallOption) (*pb.CleanResponse, error) {
+	return &pb.CleanResponse{ResultMessage: "System clean initiated!"}, nil
+}
+
 // --- 1. Тесты загрузки и сохранения очереди ---
 
 func TestQueue_LoadAndSave(t *testing.T) {
@@ -208,5 +224,101 @@ func TestHandleCommand_Backup(t *testing.T) {
 	msgConfig := sent[0].(tgbotapi.MessageConfig)
 	if !strings.Contains(msgConfig.Text, "Backup Triggered!") {
 		t.Errorf("Unexpected backup command response: %s", msgConfig.Text)
+	}
+}
+
+func TestHandleCommand_Shutdown(t *testing.T) {
+	mockBot := &MockTelegramSender{}
+	mockClient := &MockMonitorClient{}
+
+	msg := &tgbotapi.Message{
+		Text: "/shutdown",
+		Chat: &tgbotapi.Chat{ID: 12345},
+		Entities: []tgbotapi.MessageEntity{
+			{Type: "bot_command", Offset: 0, Length: 9},
+		},
+	}
+
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+
+	sent := mockBot.GetSentMessages()
+	if len(sent) != 1 {
+		t.Fatalf("Expected 1 response message, got %d", len(sent))
+	}
+
+	msgConfig, ok := sent[0].(tgbotapi.MessageConfig)
+	if !ok {
+		t.Fatalf("Expected tgbotapi.MessageConfig type")
+	}
+
+	if !strings.Contains(msgConfig.Text, "shutdown") {
+		t.Errorf("Unexpected shutdown command response: %s", msgConfig.Text)
+	}
+	if msgConfig.ReplyMarkup == nil {
+		t.Error("Expected inline keyboard for shutdown confirmation")
+	}
+}
+
+func TestHandleCommand_Update(t *testing.T) {
+	mockBot := &MockTelegramSender{}
+	mockClient := &MockMonitorClient{}
+
+	msg := &tgbotapi.Message{
+		Text: "/update",
+		Chat: &tgbotapi.Chat{ID: 12345},
+		Entities: []tgbotapi.MessageEntity{
+			{Type: "bot_command", Offset: 0, Length: 7},
+		},
+	}
+
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+
+	sent := mockBot.GetSentMessages()
+	if len(sent) != 1 {
+		t.Fatalf("Expected 1 response message, got %d", len(sent))
+	}
+
+	msgConfig, ok := sent[0].(tgbotapi.MessageConfig)
+	if !ok {
+		t.Fatalf("Expected tgbotapi.MessageConfig type")
+	}
+
+	if !strings.Contains(msgConfig.Text, "update") {
+		t.Errorf("Unexpected update command response: %s", msgConfig.Text)
+	}
+	if msgConfig.ReplyMarkup == nil {
+		t.Error("Expected inline keyboard for update confirmation")
+	}
+}
+
+func TestHandleCommand_Clean(t *testing.T) {
+	mockBot := &MockTelegramSender{}
+	mockClient := &MockMonitorClient{}
+
+	msg := &tgbotapi.Message{
+		Text: "/clean",
+		Chat: &tgbotapi.Chat{ID: 12345},
+		Entities: []tgbotapi.MessageEntity{
+			{Type: "bot_command", Offset: 0, Length: 6},
+		},
+	}
+
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+
+	sent := mockBot.GetSentMessages()
+	if len(sent) != 1 {
+		t.Fatalf("Expected 1 response message, got %d", len(sent))
+	}
+
+	msgConfig, ok := sent[0].(tgbotapi.MessageConfig)
+	if !ok {
+		t.Fatalf("Expected tgbotapi.MessageConfig type")
+	}
+
+	if !strings.Contains(msgConfig.Text, "clean") {
+		t.Errorf("Unexpected clean command response: %s", msgConfig.Text)
+	}
+	if msgConfig.ReplyMarkup == nil {
+		t.Error("Expected inline keyboard for clean confirmation")
 	}
 }
