@@ -641,9 +641,11 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 // или отмены деструктивной команды, чтобы старые сообщения нельзя было
 // нажать повторно.
 func removeInlineKeyboard(bot TelegramSender, chatID int64, messageID int) {
-	edit := tgbotapi.NewEditMessageReplyMarkup(chatID, messageID, tgbotapi.InlineKeyboardMarkup{})
+	edit := tgbotapi.NewEditMessageReplyMarkup(chatID, messageID, tgbotapi.InlineKeyboardMarkup{
+		InlineKeyboard: [][]tgbotapi.InlineKeyboardButton{},
+	})
 	if _, err := bot.Send(edit); err != nil {
-		slog.Warn("failed to remove inline keyboard", "error", err)
+		slog.Warn("failed to remove inline keyboard", "error", err, "chatID", chatID, "messageID", messageID)
 	}
 }
 
