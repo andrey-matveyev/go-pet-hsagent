@@ -223,7 +223,12 @@ func main() {
 	case <-time.After(10 * time.Second):
 		slog.Warn("gRPC GracefulStop timed out, forcing stop")
 		s.Stop()
-		<-gracefulDone
+		select {
+		case <-gracefulDone:
+			slog.Info("gRPC server stopped after Stop()")
+		case <-time.After(5 * time.Second):
+			slog.Warn("gRPC server did not stop after Stop()")
+		}
 	}
 
 	// 3. Ожидаем завершения всех циклов мониторинга с таймаутом

@@ -21,7 +21,7 @@ func (s *server) startSchedulerLoop(ctx context.Context) {
 
 		now := time.Now()
 		if strings.EqualFold(now.Weekday().String(), s.cfg.Load().Backup.ScheduleWeekday) && now.Format("15:04") == s.cfg.Load().Backup.ScheduleTime {
-			s.runBackupRoutine()
+			go s.runBackupRoutine()
 			select {
 			case <-ctx.Done():
 				return
