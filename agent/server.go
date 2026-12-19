@@ -280,8 +280,26 @@ func (s *server) Clean(ctx context.Context, in *pb.CleanRequest) (*pb.CleanRespo
 		out, err := s.sysRunner.RunCmdWithContext(context.Background(), "sh", "-c", "apt-get autoremove -y && apt-get clean")
 		if err != nil {
 			slog.Error("clean error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
+			event := &pb.StreamEventsResponse{
+				Type:    "clean",
+				Message: fmt.Sprintf("❌ System clean failed:\n%s", out),
+			}
+			select {
+			case s.eventChan <- event:
+			default:
+				slog.Warn("clean error event dropped: event channel full", "trace_id", traceIDFromCtx(ctx))
+			}
 		} else {
-			slog.Info("clean started", "trace_id", traceIDFromCtx(ctx), "output", out)
+			slog.Info("clean completed", "trace_id", traceIDFromCtx(ctx), "output", out)
+			event := &pb.StreamEventsResponse{
+				Type:    "clean",
+				Message: fmt.Sprintf("✅ System clean completed successfully:\n%s", out),
+			}
+			select {
+			case s.eventChan <- event:
+			default:
+				slog.Warn("clean success event dropped: event channel full", "trace_id", traceIDFromCtx(ctx))
+			}
 		}
 	}()
 	return &pb.CleanResponse{
