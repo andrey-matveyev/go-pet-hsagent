@@ -216,3 +216,29 @@ func (s *server) Reboot(ctx context.Context, in *pb.RebootRequest) (*pb.RebootRe
 		ResultMessage: "Server reboot initiated immediately.",
 	}, nil
 }
+
+// Update обновляет систему (команда /update)
+func (s *server) Update(ctx context.Context, in *pb.UpdateRequest) (*pb.UpdateResponse, error) {
+	slog.Info("update command received from Telegram", "trace_id", traceIDFromCtx(ctx))
+
+	s.mu.Lock()
+	if s.isRunning {
+		s.mu.Unlock()
+		return &pb.UpdateResponse{
+			ResultMessage: "Update cancelled: backup is currently running. Please try again later.",
+		}, nil
+	}
+	s.mu.Unlock()
+
+	go func() {
+		out, err := s.sysRunner.RunCmdWithContext(ctx, "apt-get", "update", "&&", "apt-get", "upgrade", "-y")
+		if err != nil {
+			slog.Error("update error", "trace_id", traceIDFromCtx(ctx), "error", err, "output", out)
+		} else {
+			slog.Info("update started", "trace_id", traceIDFromCtx(ctx), "output", out)
+		}
+	}()
+	return &pb.UpdateResponse{
+		ResultMessage: "System update initiated.",
+	}, nil
+}
