@@ -626,7 +626,8 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 			"/shutdown — Shutdown the server (requires confirmation)\n" +
 			"/update — Update the system (requires confirmation)\n" +
 			"/clean — Remove unused packages and clean apt cache (requires confirmation)\n" +
-			"/version — Show bot and agent versions\n"
+			"/version — Show bot and agent versions\n" +
+			"/help — Show this help message\n"
 
 	default:
 		text = "**Unknown command.**\n\n" +
