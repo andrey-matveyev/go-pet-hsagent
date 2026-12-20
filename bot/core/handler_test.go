@@ -185,7 +185,7 @@ func TestHandleCommand_Status(t *testing.T) {
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -214,7 +214,7 @@ func TestHandleCommand_Backup(t *testing.T) {
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -239,7 +239,7 @@ func TestHandleCommand_Shutdown(t *testing.T) {
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -271,7 +271,7 @@ func TestHandleCommand_Update(t *testing.T) {
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -303,7 +303,7 @@ func TestHandleCommand_Clean(t *testing.T) {
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -320,5 +320,37 @@ func TestHandleCommand_Clean(t *testing.T) {
 	}
 	if msgConfig.ReplyMarkup == nil {
 		t.Error("Expected inline keyboard for clean confirmation")
+	}
+}
+
+func TestHandleCommand_Version(t *testing.T) {
+	mockBot := &MockTelegramSender{}
+	mockClient := &MockMonitorClient{}
+
+	msg := &tgbotapi.Message{
+		Text: "/version",
+		Chat: &tgbotapi.Chat{ID: 12345},
+		Entities: []tgbotapi.MessageEntity{
+			{Type: "bot_command", Offset: 0, Length: 8},
+		},
+	}
+
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
+
+	sent := mockBot.GetSentMessages()
+	if len(sent) != 1 {
+		t.Fatalf("Expected 1 response message, got %d", len(sent))
+	}
+
+	msgConfig, ok := sent[0].(tgbotapi.MessageConfig)
+	if !ok {
+		t.Fatalf("Expected tgbotapi.MessageConfig type")
+	}
+
+	if !strings.Contains(msgConfig.Text, "1.0.0") {
+		t.Errorf("Expected bot version 1.0.0 in response: %s", msgConfig.Text)
+	}
+	if !strings.Contains(msgConfig.Text, "1.2.3") {
+		t.Errorf("Expected agent version 1.2.3 in response: %s", msgConfig.Text)
 	}
 }

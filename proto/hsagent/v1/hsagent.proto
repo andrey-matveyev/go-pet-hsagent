@@ -32,6 +32,7 @@ message GetSystemStatusResponse {
   repeated DiskUsage disks = 10;
   string server_model = 11;
   bool reboot_required = 12;
+  string version = 13;
 }
 
 message CPUUsage {

@@ -40,7 +40,7 @@ func main() {
 
 	// Initialize structured JSON logger (slog)
 	handler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slogLevel,
+		Level:     slogLevel,
 		AddSource: true,
 	})
 	if debug {
@@ -92,7 +92,7 @@ func main() {
 	shutdownDone := core.StartAlarmStream(ctx, client, bot, cfg.ChatID, startupMsg, shutdownMsg)
 
 	// Start processing incoming Telegram chat commands
-	core.StartTelegramBotLoop(ctx, client, bot, cfg.ChatID)
+	core.StartTelegramBotLoop(ctx, client, bot, cfg.ChatID, version)
 
 	// Ждем завершения цикла обновлений Telegram
 	<-ctx.Done()

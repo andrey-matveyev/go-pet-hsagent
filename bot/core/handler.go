@@ -409,7 +409,7 @@ func processStream(ctx context.Context, client pb.MonitorServiceClient, inpChan 
 	}
 }
 
-func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, bot TelegramSender, chatID int64) {
+func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, bot TelegramSender, chatID int64, botVersion string) {
 	// Если передана реальная структура tgbotapi.BotAPI, включаем получение апдейтов
 	if realBot, ok := bot.(*tgbotapi.BotAPI); ok {
 		u := tgbotapi.NewUpdate(0)
@@ -457,13 +457,13 @@ func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, b
 					continue
 				}
 
-				HandleCommand(ctx, client, bot, chatID, update.Message)
+				HandleCommand(ctx, client, bot, chatID, botVersion, update.Message)
 			}
 		}
 	}
 }
 
-func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bot TelegramSender, chatID int64, msg *tgbotapi.Message) {
+func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bot TelegramSender, chatID int64, botVersion string, msg *tgbotapi.Message) {
 	if chatID != 0 && (msg.Chat == nil || msg.Chat.ID != chatID) {
 		chatIDVal := int64(0)
 		if msg.Chat != nil {
@@ -604,6 +604,19 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 		}
 		return
 
+	case "version":
+		res, err := client.GetSystemStatus(reqCtx, &pb.GetSystemStatusRequest{})
+		if err != nil {
+			slog.Warn("GetSystemStatus RPC error for /version", "error", err)
+			text = "Failed to fetch agent version. Please check if the agent binary is running."
+		} else {
+			agentVersion := res.Version
+			if agentVersion == "" {
+				agentVersion = "unknown"
+			}
+			text = withTimestamp(fmt.Sprintf("*Bot version:* %s\n*Agent version:* %s", botVersion, agentVersion))
+		}
+
 	case "help":
 		text = "**Supported commands:**\n\n" +
 			"/status — Get battery status, CPU temperature, CPU usage per core, memory, disk usage, and uptime\n" +
@@ -612,7 +625,8 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 			"/reboot — Reboot the server (requires confirmation)\n" +
 			"/shutdown — Shutdown the server (requires confirmation)\n" +
 			"/update — Update the system (requires confirmation)\n" +
-			"/clean — Remove unused packages and clean apt cache (requires confirmation)\n"
+			"/clean — Remove unused packages and clean apt cache (requires confirmation)\n" +
+			"/version — Show bot and agent versions\n"
 
 	default:
 		text = "**Unknown command.**\n\n" +
@@ -624,6 +638,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 			"/shutdown — Shutdown the server (requires confirmation)\n" +
 			"/update — Update the system (requires confirmation)\n" +
 			"/clean — Remove unused packages and clean apt cache (requires confirmation)\n" +
+			"/version — Show bot and agent versions\n" +
 			"/help — Show this help message\n"
 	}
 
