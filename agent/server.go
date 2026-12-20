@@ -93,6 +93,7 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 		Uptime:          uptime,
 		ServerModel:     s.dmiReader.ReadServerModel(),
 		RebootRequired:  needsReboot(),
+		Version:         version,
 	}, nil
 }
 
