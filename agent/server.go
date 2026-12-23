@@ -129,8 +129,9 @@ func (s *server) StreamEvents(in *pb.StreamEventsRequest, stream pb.MonitorServi
 func (s *server) TestSystems(ctx context.Context, in *pb.TestSystemsRequest) (*pb.TestSystemsResponse, error) {
 	slog.Info("running system test", "trace_id", traceIDFromCtx(ctx))
 	event := &pb.StreamEventsResponse{
-		Type:    "test",
-		Message: "Test notification: gRPC event stream is working correctly!",
+		Type:      "test",
+		Message:   "Test notification: gRPC event stream is working correctly!",
+		Timestamp: time.Now().Format(time.RFC3339),
 	}
 	select {
 	case s.eventChan <- event:

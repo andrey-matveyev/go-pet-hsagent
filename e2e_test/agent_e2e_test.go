@@ -226,8 +226,9 @@ func TestE2E_StreamPipeline(t *testing.T) {
 	}()
 
 	agent.SendEvent(&pb.StreamEventsResponse{
-		Type:    "battery",
-		Message: "🪫 Low battery alert!",
+		Type:      "battery",
+		Message:   "🪫 Low battery alert!",
+		Timestamp: time.Now().Format(time.RFC3339),
 	})
 
 	// Wait for delivery
@@ -258,13 +259,13 @@ func TestE2E_StreamEvents_Received(t *testing.T) {
 		t.Fatalf("StreamEvents error: %v", err)
 	}
 
-	agent.SendEvent(&pb.StreamEventsResponse{Type: "test", Message: "hello stream"})
+	agent.SendEvent(&pb.StreamEventsResponse{Type: "test", Message: "hello stream", Timestamp: time.Now().Format(time.RFC3339)})
 
 	event, err := stream.Recv()
 	if err != nil {
 		t.Fatalf("stream.Recv error: %v", err)
 	}
-	if event.Type != "test" || event.Message != "hello stream" {
+	if event.Type != "test" || event.Message != "hello stream" || event.Timestamp == "" {
 		t.Errorf("unexpected event: %+v", event)
 	}
 }
@@ -400,7 +401,7 @@ func TestE2E_TelegramSendFailureAndRecovery(t *testing.T) {
 		}
 	}()
 
-	agent.SendEvent(&pb.StreamEventsResponse{Type: "battery", Message: "retry me"})
+	agent.SendEvent(&pb.StreamEventsResponse{Type: "battery", Message: "retry me", Timestamp: time.Now().Format(time.RFC3339)})
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {

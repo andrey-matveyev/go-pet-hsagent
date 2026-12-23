@@ -402,9 +402,13 @@ func processStream(ctx context.Context, client pb.MonitorServiceClient, inpChan 
 			return fmt.Errorf("stream read error: %w", err)
 		}
 
+		ts := event.Timestamp
+		if ts == "" {
+			ts = time.Now().Format(time.RFC3339)
+		}
 		inpChan <- QueueItem{
 			ChatID: chatID,
-			Text:   withTimestamp(event.Message),
+			Text:   fmt.Sprintf("%s\n%s", event.Message, ts),
 		}
 	}
 }
