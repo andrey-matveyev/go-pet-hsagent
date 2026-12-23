@@ -3,15 +3,18 @@ set -e
 
 IMAGE_NAME="hsagent-bot:latest"
 
-# Если локальный бинарник bot_bin отсутствует — автоматически собираем его
-if [ ! -f "./bot_bin" ]; then
-    echo "⚠️ bot_bin not found locally. Running build_bot.sh first..."
-    .dev/cmd/build_bot.sh
+# Всегда пересобираем bot_bin, чтобы версия и дата сборки были актуальными
+if ! .dev/cmd/build_bot.sh; then
+    echo "❌ Error: failed to build local bot_bin" >&2
+    exit 1
 fi
 
 # Получаем версию из скомпилированного бинарника.
 # Если бинарник упадет или вернет ненулевой код — скрипт завалится прямо здесь.
-VERSION_OUTPUT=$(./bot_bin --version)
+if ! VERSION_OUTPUT=$(./bot_bin --version); then
+    echo "❌ Error: failed to run ./bot_bin --version" >&2
+    exit 1
+fi
 
 VERSION=$(echo "$VERSION_OUTPUT" | awk '{print $3}')
 COMMIT=$(echo "$VERSION_OUTPUT" | grep -o 'commit: [^,]*' | awk '{print $2}')
@@ -37,15 +40,22 @@ rsync -rcvn \
       -e '/total size/d'
 echo "----------"
 
-docker build \
+if ! docker build --no-cache \
     --build-arg VERSION="$VERSION" \
     --build-arg COMMIT="$COMMIT" \
     --build-arg DATE="$DATE" \
     -f bot/dockerfile \
     -t "$IMAGE_NAME" \
     .
+then
+    echo "❌ Error: failed to build Docker image ${IMAGE_NAME}" >&2
+    exit 1
+fi
 
 echo "----------"
 echo "Docker image build completed successfully!"
-docker run --rm "$IMAGE_NAME" ./bot_bin --version
+if ! docker run --rm "$IMAGE_NAME" ./bot_bin --version; then
+    echo "❌ Error: failed to verify version inside Docker image ${IMAGE_NAME}" >&2
+    exit 1
+fi
 
