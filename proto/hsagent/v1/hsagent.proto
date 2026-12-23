@@ -61,6 +61,7 @@ message StreamEventsRequest {}
 message StreamEventsResponse {
   string type = 1;
   string message = 2;
+  string timestamp = 3;
 }
 
 // === Request / Response для TestSystems ===

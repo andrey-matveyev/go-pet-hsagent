@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"syscall"
 	"testing"
+	"time"
 
 	pb "go-pet-hsagent/proto/hsagent/v1"
 )
@@ -32,8 +33,9 @@ func TestDiskMonitoring_LowDiskSpace(t *testing.T) {
 	// Имитируем логику monitorDisksLoop для низкого места
 	if disk.FreePct < srv.cfg.Load().Limits.DiskMinFreePercent {
 		srv.eventChan <- &pb.StreamEventsResponse{
-			Type:    "disk",
-			Message: fmt.Sprintf("Low disk space on [%s] (%s): %.1f%% free", "System SSD", "/tmp", disk.FreePct),
+			Type:      "disk",
+			Message:   fmt.Sprintf("Low disk space on [%s] (%s): %.1f%% free", "System SSD", "/tmp", disk.FreePct),
+			Timestamp: time.Now().Format(time.RFC3339),
 		}
 	}
 
@@ -67,8 +69,9 @@ func TestDiskMonitoring_DiskRestored(t *testing.T) {
 	// Имитируем логику восстановления: был алерт, теперь место свободно (с запасом 5%)
 	if disk.FreePct > srv.cfg.Load().Limits.DiskMinFreePercent+5.0 {
 		srv.eventChan <- &pb.StreamEventsResponse{
-			Type:    "disk",
-			Message: fmt.Sprintf("Disk space [%s] restored: %.1f%% free", "System SSD", disk.FreePct),
+			Type:      "disk",
+			Message:   fmt.Sprintf("Disk space [%s] restored: %.1f%% free", "System SSD", disk.FreePct),
+			Timestamp: time.Now().Format(time.RFC3339),
 		}
 	}
 

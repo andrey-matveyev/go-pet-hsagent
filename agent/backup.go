@@ -41,14 +41,14 @@ func (s *server) runBackupRoutine() {
 	if cap, stat, err := s.getBatteryInfo(); err == nil && stat == "Discharging" {
 		msg := fmt.Sprintf("Backup cancelled: server running on battery (%d%%, Discharging). Backup only runs on AC power.", cap)
 		slog.Info(msg)
-		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: msg}
+		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: msg, Timestamp: time.Now().Format(time.RFC3339)}
 		return
 	}
 
 	s.mu.Lock()
 	if s.isRunning {
 		s.mu.Unlock()
-		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Backup already running in another thread. New launch cancelled."}
+		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Backup already running in another thread. New launch cancelled.", Timestamp: time.Now().Format(time.RFC3339)}
 		return
 	}
 	s.isRunning = true
@@ -57,7 +57,7 @@ func (s *server) runBackupRoutine() {
 	globalCtx, cancel := context.WithTimeout(context.Background(), 4*time.Hour)
 	defer cancel()
 
-	s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Backup started. Synchronizing storage to external drive..."}
+	s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Backup started. Synchronizing storage to external drive...", Timestamp: time.Now().Format(time.RFC3339)}
 
 	defer func() {
 		s.mu.Lock()
@@ -80,7 +80,7 @@ func (s *server) runBackupRoutine() {
 		select {
 		case <-time.After(5 * time.Second):
 		case <-globalCtx.Done():
-			s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Error: Timeout while restarting USB port."}
+			s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Error: Timeout while restarting USB port.", Timestamp: time.Now().Format(time.RFC3339)}
 			return
 		}
 
@@ -99,12 +99,12 @@ func (s *server) runBackupRoutine() {
 	}
 
 	if err != nil || discDev == "" || strings.Contains(discDev, "exit status") {
-		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Backup error: External hard drive not found! Check USB cable."}
+		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Backup error: External hard drive not found! Check USB cable.", Timestamp: time.Now().Format(time.RFC3339)}
 		return
 	}
 
 	if _, err := s.sysRunner.RunCmdWithContext(globalCtx, "mkdir", "-p", s.cfg.Load().Backup.TargetMountPoint); err != nil {
-		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: fmt.Sprintf("Error creating mount point: %v", err)}
+		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: fmt.Sprintf("Error creating mount point: %v", err), Timestamp: time.Now().Format(time.RFC3339)}
 		return
 	}
 
@@ -112,7 +112,7 @@ func (s *server) runBackupRoutine() {
 	if err != nil || strings.TrimSpace(mountCheck) == "" {
 		_, err = s.sysRunner.RunCmdWithContext(globalCtx, "mount", discDev, s.cfg.Load().Backup.TargetMountPoint)
 		if err != nil {
-			s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: fmt.Sprintf("Error mounting: %v", err)}
+			s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: fmt.Sprintf("Error mounting: %v", err), Timestamp: time.Now().Format(time.RFC3339)}
 			return
 		}
 	}
@@ -120,8 +120,9 @@ func (s *server) runBackupRoutine() {
 	realTargetDev, err := s.sysRunner.RunCmdWithContext(globalCtx, "findmnt", "-n", "-o", "SOURCE", "-M", s.cfg.Load().Backup.TargetMountPoint)
 	if err != nil || !strings.Contains(strings.TrimSpace(realTargetDev), discDev) {
 		s.eventChan <- &pb.StreamEventsResponse{
-			Type:    "backup_status",
-			Message: "Critical error: Protection triggered. Folder does not point to USB drive! Backup blocked.",
+			Type:      "backup_status",
+			Message:   "Critical error: Protection triggered. Folder does not point to USB drive! Backup blocked.",
+			Timestamp: time.Now().Format(time.RFC3339),
 		}
 		return
 	}
@@ -135,7 +136,7 @@ func (s *server) runBackupRoutine() {
 	logBuilder.WriteString(rsyncOut + "\n")
 
 	if rsyncErr != nil {
-		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: fmt.Sprintf("Error executing rsync (or timeout):\n%s", logBuilder.String())}
+		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: fmt.Sprintf("Error executing rsync (or timeout):\n%s", logBuilder.String()), Timestamp: time.Now().Format(time.RFC3339)}
 	}
 
 	_, _ = s.sysRunner.RunCmdWithContext(context.Background(), "umount", "-l", s.cfg.Load().Backup.TargetMountPoint)
@@ -149,6 +150,6 @@ func (s *server) runBackupRoutine() {
 	}
 
 	if rsyncErr == nil {
-		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Backup completed successfully. External drive powered off."}
+		s.eventChan <- &pb.StreamEventsResponse{Type: "backup_status", Message: "Backup completed successfully. External drive powered off.", Timestamp: time.Now().Format(time.RFC3339)}
 	}
 }

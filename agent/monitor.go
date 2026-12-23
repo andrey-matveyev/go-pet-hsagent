@@ -42,8 +42,9 @@ func runMonitorLoop(ctx context.Context, s *server, task MonitorTask) {
 
 		if alerted {
 			event := &pb.StreamEventsResponse{
-				Type:    task.Name(),
-				Message: message,
+				Type:      task.Name(),
+				Message:   message,
+				Timestamp: time.Now().Format(time.RFC3339),
 			}
 			select {
 			case s.eventChan <- event:

@@ -69,14 +69,15 @@ func TestGrpc_StreamEvents(t *testing.T) {
 
 	// Отправляем тестовое событие в канал сервера
 	srv.eventChan <- &pb.StreamEventsResponse{
-		Type:    "test",
-		Message: "Test event for StreamEvents",
+		Type:      "test",
+		Message:   "Test event for StreamEvents",
+		Timestamp: time.Now().Format(time.RFC3339),
 	}
 
 	// Ждём получения события клиентом
 	select {
 	case event := <-stream.received:
-		if event.Type != "test" || event.Message != "Test event for StreamEvents" {
+		if event.Type != "test" || event.Message != "Test event for StreamEvents" || event.Timestamp == "" {
 			t.Errorf("Unexpected stream event: %v", event)
 		}
 	case err := <-errCh:
@@ -211,10 +212,10 @@ func (s *testEventStream) Send(event *pb.StreamEventsResponse) error {
 	return nil
 }
 
-func (s *testEventStream) SetHeader(metadata.MD) error { return nil }
+func (s *testEventStream) SetHeader(metadata.MD) error  { return nil }
 func (s *testEventStream) SendHeader(metadata.MD) error { return nil }
-func (s *testEventStream) SetTrailer(metadata.MD) {}
-func (s *testEventStream) Context() context.Context                    { return context.Background() }
+func (s *testEventStream) SetTrailer(metadata.MD)       {}
+func (s *testEventStream) Context() context.Context     { return context.Background() }
 func (s *testEventStream) Stream() pb.MonitorService_StreamEventsServer {
 	return s
 }
