@@ -87,6 +87,7 @@ git checkout main && git pull origin main && git checkout -b <new-branch> main
 - **Tests**: Do NOT run or check tests (not run command `go test ./...`) until the primary task is completed and approved. Checking and correcting tests is a separate task (with separate `test:` commit, push and PR).
 - **Formatting & Build**: After completing the code changes, verify formatting and compilation without running tests.
 - **Push/PR**: Do NOT push or create a Pull Request until all changes are reviewed and explicitly approved by the user. Commit locally, but defer push and PR creation until the user says "Send to GitHub".
+- **`edit` tool — exact whitespace match**: The `edit` tool requires `oldText` to match the file **byte-for-byte**, including tabs, spaces and newlines. Before every `edit`, first run `read` on the target fragment and copy `oldText` directly from the `read` output. Never compose `oldText` "from memory" — invisible characters (tabs vs spaces) will cause the edit to fail. If many identical replacements are needed, use `bash` (`sed`/`perl`/`python`) or `codemode` instead of sequential `edit` attempts.
 
 ## Step 3. Verify & Format
 
