@@ -614,7 +614,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 			if agentVersion == "" {
 				agentVersion = "unknown"
 			}
-			text = withTimestamp(fmt.Sprintf("*Bot version:* %s (commit: %s, built: %s)\n*Agent version:* %s (commit: %s, built: %s)", botVersion, botGitCommit, botBuildDate, agentVersion, res.GitCommit, res.BuildDate))
+			text = withTimestamp(fmt.Sprintf("*Bot version:* %s\n• commit: %s\n• built: %s\n*Agent version:* %s\n• commit: %s\n• built: %s", botVersion, botGitCommit, botBuildDate, agentVersion, res.GitCommit, res.BuildDate))
 		}
 
 	case "help":

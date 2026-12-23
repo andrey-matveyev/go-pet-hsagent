@@ -185,7 +185,7 @@ func TestHandleCommand_Status(t *testing.T) {
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -214,7 +214,7 @@ func TestHandleCommand_Backup(t *testing.T) {
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -239,7 +239,7 @@ func TestHandleCommand_Shutdown(t *testing.T) {
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -271,7 +271,7 @@ func TestHandleCommand_Update(t *testing.T) {
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -303,7 +303,7 @@ func TestHandleCommand_Clean(t *testing.T) {
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -335,7 +335,7 @@ func TestHandleCommand_Version(t *testing.T) {
 		},
 	}
 
-	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", msg)
+	HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
