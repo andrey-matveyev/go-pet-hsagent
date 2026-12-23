@@ -33,6 +33,8 @@ message GetSystemStatusResponse {
   string server_model = 11;
   bool reboot_required = 12;
   string version = 13;
+  string git_commit = 14;
+  string build_date = 15;
 }
 
 message CPUUsage {

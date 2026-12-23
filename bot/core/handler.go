@@ -409,7 +409,7 @@ func processStream(ctx context.Context, client pb.MonitorServiceClient, inpChan 
 	}
 }
 
-func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, bot TelegramSender, chatID int64, botVersion string) {
+func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, bot TelegramSender, chatID int64, botVersion string, botGitCommit string, botBuildDate string) {
 	// Если передана реальная структура tgbotapi.BotAPI, включаем получение апдейтов
 	if realBot, ok := bot.(*tgbotapi.BotAPI); ok {
 		u := tgbotapi.NewUpdate(0)
@@ -457,13 +457,13 @@ func StartTelegramBotLoop(ctx context.Context, client pb.MonitorServiceClient, b
 					continue
 				}
 
-				HandleCommand(ctx, client, bot, chatID, botVersion, update.Message)
+				HandleCommand(ctx, client, bot, chatID, botVersion, botGitCommit, botBuildDate, update.Message)
 			}
 		}
 	}
 }
 
-func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bot TelegramSender, chatID int64, botVersion string, msg *tgbotapi.Message) {
+func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bot TelegramSender, chatID int64, botVersion string, botGitCommit string, botBuildDate string, msg *tgbotapi.Message) {
 	if chatID != 0 && (msg.Chat == nil || msg.Chat.ID != chatID) {
 		chatIDVal := int64(0)
 		if msg.Chat != nil {
@@ -614,7 +614,7 @@ func HandleCommand(parentCtx context.Context, client pb.MonitorServiceClient, bo
 			if agentVersion == "" {
 				agentVersion = "unknown"
 			}
-			text = withTimestamp(fmt.Sprintf("*Bot version:* %s\n*Agent version:* %s", botVersion, agentVersion))
+			text = withTimestamp(fmt.Sprintf("*Bot version:* %s (commit: %s, built: %s)\n*Agent version:* %s (commit: %s, built: %s)", botVersion, botGitCommit, botBuildDate, agentVersion, res.GitCommit, res.BuildDate))
 		}
 
 	case "help":
