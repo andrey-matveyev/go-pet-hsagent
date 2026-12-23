@@ -10,8 +10,8 @@ import (
 
 	pb "go-pet-hsagent/proto/hsagent/v1"
 
-	core "go-pet-hsagent/bot/core"
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+	core "go-pet-hsagent/bot/core"
 	"google.golang.org/grpc"
 )
 
@@ -20,21 +20,21 @@ import (
 type E2EMockMonitorClient struct {
 	pb.MonitorServiceClient
 
-	SystemStatusResp   *pb.GetSystemStatusResponse
-	SystemStatusErr    error
-	SystemStatusCalls  int
+	SystemStatusResp  *pb.GetSystemStatusResponse
+	SystemStatusErr   error
+	SystemStatusCalls int
 
-	TestSystemsResp   *pb.TestSystemsResponse
-	TestSystemsErr    error
-	TestSystemsCalls  int
+	TestSystemsResp  *pb.TestSystemsResponse
+	TestSystemsErr   error
+	TestSystemsCalls int
 
-	TriggerBackupResp   *pb.TriggerBackupResponse
-	TriggerBackupErr    error
-	TriggerBackupCalls  int
+	TriggerBackupResp  *pb.TriggerBackupResponse
+	TriggerBackupErr   error
+	TriggerBackupCalls int
 
-	RebootResp   *pb.RebootResponse
-	RebootErr    error
-	RebootCalls  int
+	RebootResp  *pb.RebootResponse
+	RebootErr   error
+	RebootCalls int
 
 	mu sync.Mutex
 }
@@ -116,7 +116,6 @@ func (c *capturedLog) contains(substr string) bool {
 // --- Tests: HandleCommand ---
 
 func TestE2E_HandleCommand_Status(t *testing.T) {
-	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{
@@ -140,7 +139,7 @@ func TestE2E_HandleCommand_Status(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -169,7 +168,6 @@ func TestE2E_HandleCommand_Status(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Test(t *testing.T) {
-	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{
@@ -184,7 +182,7 @@ func TestE2E_HandleCommand_Test(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -202,7 +200,6 @@ func TestE2E_HandleCommand_Test(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Backup(t *testing.T) {
-	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{
@@ -217,7 +214,7 @@ func TestE2E_HandleCommand_Backup(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -235,7 +232,6 @@ func TestE2E_HandleCommand_Backup(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Reboot(t *testing.T) {
-	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{}
@@ -248,7 +244,7 @@ func TestE2E_HandleCommand_Reboot(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -270,7 +266,6 @@ func TestE2E_HandleCommand_Reboot(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Help(t *testing.T) {
-	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{}
@@ -283,7 +278,7 @@ func TestE2E_HandleCommand_Help(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -306,7 +301,6 @@ func TestE2E_HandleCommand_Help(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Unknown(t *testing.T) {
-	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{}
@@ -319,7 +313,7 @@ func TestE2E_HandleCommand_Unknown(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -333,7 +327,6 @@ func TestE2E_HandleCommand_Unknown(t *testing.T) {
 }
 
 func TestE2E_HandleCommand_Status_GRPCError(t *testing.T) {
-	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{
@@ -348,7 +341,7 @@ func TestE2E_HandleCommand_Status_GRPCError(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	sent := mockBot.GetSentMessages()
 	if len(sent) != 1 {
@@ -364,7 +357,6 @@ func TestE2E_HandleCommand_Status_GRPCError(t *testing.T) {
 // --- Tests: HandleCallbackQuery (reboot confirm / cancel) ---
 
 func TestE2E_HandleCallbackQuery_RebootConfirm(t *testing.T) {
-	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{
@@ -397,7 +389,6 @@ func TestE2E_HandleCallbackQuery_RebootConfirm(t *testing.T) {
 }
 
 func TestE2E_HandleCallbackQuery_RebootCancel(t *testing.T) {
-	
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{}
@@ -430,7 +421,7 @@ func TestE2E_HandleCallbackQuery_RebootCancel(t *testing.T) {
 // --- Tests: Unauthorized chatID ---
 
 func TestE2E_HandleCommand_UnauthorizedChatID(t *testing.T) {
-	 // authorized chat
+	// authorized chat
 
 	mockBot := &E2EMockTelegramSender{}
 	mockClient := &E2EMockMonitorClient{}
@@ -445,7 +436,7 @@ func TestE2E_HandleCommand_UnauthorizedChatID(t *testing.T) {
 		},
 	}
 
-	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, msg)
+	core.HandleCommand(context.Background(), mockClient, mockBot, 12345, "1.0.0", "abc1234", "2024-01-01T00:00:00Z", msg)
 
 	// Must log the unauthorized attempt
 	logOutput := captured.release()

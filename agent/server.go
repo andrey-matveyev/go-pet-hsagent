@@ -94,6 +94,8 @@ func (s *server) GetSystemStatus(ctx context.Context, in *pb.GetSystemStatusRequ
 		ServerModel:     s.dmiReader.ReadServerModel(),
 		RebootRequired:  needsReboot(),
 		Version:         version,
+		GitCommit:       gitCommit,
+		BuildDate:       buildDate,
 	}, nil
 }
 

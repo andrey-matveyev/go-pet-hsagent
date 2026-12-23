@@ -92,7 +92,7 @@ func main() {
 	shutdownDone := core.StartAlarmStream(ctx, client, bot, cfg.ChatID, startupMsg, shutdownMsg)
 
 	// Start processing incoming Telegram chat commands
-	core.StartTelegramBotLoop(ctx, client, bot, cfg.ChatID, version)
+	core.StartTelegramBotLoop(ctx, client, bot, cfg.ChatID, version, gitCommit, buildDate)
 
 	// Ждем завершения цикла обновлений Telegram
 	<-ctx.Done()
