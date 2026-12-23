@@ -3,11 +3,8 @@ set -e
 
 IMAGE_NAME="hsagent-bot:latest"
 
-# Если локальный бинарник bot_bin отсутствует — автоматически собираем его
-if [ ! -f "./bot_bin" ]; then
-    echo "⚠️ bot_bin not found locally. Running build_bot.sh first..."
-    .dev/cmd/build_bot.sh
-fi
+# Всегда пересобираем bot_bin, чтобы версия и дата сборки были актуальными
+.dev/cmd/build_bot.sh
 
 # Получаем версию из скомпилированного бинарника.
 # Если бинарник упадет или вернет ненулевой код — скрипт завалится прямо здесь.
@@ -37,7 +34,7 @@ rsync -rcvn \
       -e '/total size/d'
 echo "----------"
 
-docker build \
+docker build --no-cache \
     --build-arg VERSION="$VERSION" \
     --build-arg COMMIT="$COMMIT" \
     --build-arg DATE="$DATE" \
